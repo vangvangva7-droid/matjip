@@ -285,6 +285,18 @@
   pz('12526252', 11500, 'L 한 판 21,900~28,500원');                               // 피자마루 과천점
   pz('1280591435', 7000, '피자 한 판 10,900~15,900원');                           // 피자스쿨 과천지식정보타운점
 
+  /* 지역 단위로 조사한 가격표(prices.js). 줄 형식: 장소번호|1인 금액|메뉴 가격;메뉴 가격;…|나눠 계산 표시
+     카카오맵 장소 페이지의 등록 메뉴 앞쪽 몇 개의 가운데 값으로 정한 어림값이고, 위에 직접 적은 값이 있으면 그 값을 쓴다. */
+  String(window.PRICE_TXT || '').split('\n').forEach(function (ln) {
+    var a = ln.trim().split('|'), p = parseInt(a[1], 10);
+    if (a.length < 3 || !/^\d+$/.test(a[0]) || !(p > 0) || PX[a[0]]) return;
+    var names = [], pn = a[2].split(';').map(function (s) {
+      var m = s.match(/^(.*) (\d+)$/); if (!m) return s;
+      names.push(m[1]); return m[1] + ' ' + m[2].replace(/\B(?=(\d{3})+$)/g, ',') + '원';
+    }).join(' · ');
+    PX[a[0]] = { p: p, pn: pn + (a[3] ? ' (여럿이 나눠 먹는 메뉴는 인원수로 나눠 계산)' : ''), menu: names.slice(0, 2).join(' · '), at: window.PRICE_AT || PXAT, auto: true };
+  });
+
   window.PLACES = L;
   window.PRICES = PX;
   window.DATA_ASOF = '2026-12-01';

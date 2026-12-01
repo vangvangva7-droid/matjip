@@ -86,6 +86,8 @@ label.f{display:flex;flex-direction:column;gap:3px;font-size:12.5px;color:var(--
 .list{display:flex;flex-direction:column;gap:8px;list-style:none;margin:0;padding:0}
 .card{background:var(--surface);border:1px solid var(--line);border-radius:12px;padding:11px 12px;display:grid;grid-template-columns:34px 1fr auto;gap:4px 10px;width:100%;text-align:left;align-items:start}
 .rank{grid-row:1 / span 3;font-family:var(--num);font-weight:800;font-size:20px;color:var(--accent);line-height:1.25;text-align:center}
+.unk{display:flex;flex-direction:column;gap:8px;margin-top:14px;padding-top:12px;border-top:1px dashed var(--line)}
+.unk .btn{align-self:flex-start}
 .rank.plain{color:var(--none);font-size:15px;padding-top:3px}
 .card h3{margin:0;font-size:16.5px;line-height:1.3;font-weight:700;overflow-wrap:anywhere}
 .meta{grid-column:2 / span 2;font-size:13.5px;color:var(--muted);line-height:1.45;overflow-wrap:anywhere}
@@ -183,7 +185,6 @@ a{color:var(--accent)}
       <div class="row">
         <label class="check"><input type="checkbox" id="chkOpen">지금 영업 중만</label>
         <label class="check"><input type="checkbox" id="chkPark">주차 가능만</label>
-        <label class="check" id="capStrictWrap" hidden><input type="checkbox" id="chkCapStrict">가격이 확인된 곳만</label>
         <button type="button" class="btn sm" id="btnToMap" style="margin-left:auto">지도로 보기</button>
       </div>
     </section>
@@ -193,6 +194,11 @@ a{color:var(--accent)}
     <div class="note" id="capNote" hidden></div>
     <div class="note" id="liveNote"></div>
     <ol class="list" id="list"></ol>
+    <section id="unkBox" class="unk" hidden aria-label="가격 미확인 식당">
+      <button type="button" class="btn" id="btnUnk" aria-expanded="false" aria-controls="unkList"></button>
+      <p class="note" id="unkNote" style="margin:0"></p>
+      <ul class="list" id="unkList" hidden></ul>
+    </section>
     <p class="note" id="dataNote"></p>
   </div></main>
 
@@ -266,6 +272,7 @@ a{color:var(--accent)}
 </div>
 
 <script src="regions.js"></script>
+<script src="prices.js"></script>
 <script src="data.js"></script>
 <script src="core.js"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js" crossorigin="anonymous" defer></script>

@@ -223,12 +223,12 @@
     mode: ui.mode === 'near' ? 'near' : 'region',
     sd: REGIONS[ui.sd] ? ui.sd : '경기', sg: ui.sg != null ? ui.sg : '안양시', dg: ui.dg != null ? ui.dg : '평촌',
     cuisine: CUISINES.indexOf(ui.cuisine) >= 0 ? ui.cuisine : '전체',
-    cap: ui.cap || 0, capStrict: !!ui.capStrict, openOnly: false, parkOnly: false, radius: ui.radius || 1000, sort: ui.sort === 'dist' ? 'dist' : 'score',
+    cap: ui.cap || 0, unkOpen: false, openOnly: false, parkOnly: false, radius: ui.radius || 1000, sort: ui.sort === 'dist' ? 'dist' : 'score',
     me: null, org: null, myReg: null, locMsg: '', locWarn: false, live: [], liveBusy: false, liveMsg: '', sug: null, sugBusy: false, tab: 'list', sel: null
   };
   if (state.sg && (REGIONS[state.sd] || []).indexOf(state.sg) < 0) state.sg = '';
-  function saveUi() { lsSet('matjip.ui', { mode: state.mode, sd: state.sd, sg: state.sg, dg: state.dg, cuisine: state.cuisine, cap: state.cap === -1 ? capNow() : state.cap, capStrict: state.capStrict, radius: state.radius, sort: state.sort }); }
-  var curLive = {}, curMiss = {}, kPos = {}, items = [], shown = [];
+  function saveUi() { lsSet('matjip.ui', { mode: state.mode, sd: state.sd, sg: state.sg, dg: state.dg, cuisine: state.cuisine, cap: state.cap === -1 ? capNow() : state.cap, radius: state.radius, sort: state.sort }); }
+  var curLive = {}, curMiss = {}, kPos = {}, items = [], shown = [], unknown = [];   /* unknown: 금액 상한을 걸었을 때 가격을 몰라 따로 모아 둔 곳 */
 
   /* ---------- 기본 자료와 카카오 결과 맞추기 ---------- */
   function addrOf(p) { return (p.road_address_name || '') + ' ' + (p.address_name || ''); }
@@ -275,7 +275,7 @@
     var px = lv && PRICES[lv.id] || null;   /* 가격만 조사해 둔 식당(카카오맵 장소 번호로 맞춤) */
     it.price = my.price != null ? my.price : cur && cur.p != null ? cur.p : px ? px.p : null;
     it.cap = cur && cur.cap || null;
-    it.pn = cur && cur.pn || (px ? px.pn + ' — 카카오맵 등록 메뉴, ' + px.at + ' 확인' : '');
+    it.pn = cur && cur.pn || (px ? px.pn + (px.auto ? ' — 카카오맵 등록 메뉴로 어림한 값, ' : ' — 카카오맵 등록 메뉴, ') + px.at + ' 확인' : '');
     it.menu = cur && cur.menu || (px && px.menu) || (lv ? String(lv.category_name || '').split('>').pop().trim() : '');
     it.park = my.park || (cur && cur.park) || ''; it.parkNote = my.park ? '내가 넣음' : (cur && cur.parkNote) || '';
     it.best = my.best || (cur && cur.best) || ''; it.bestNote = my.best ? '내가 넣음' : (cur && cur.bestNote) || '';
@@ -321,12 +321,11 @@
       if (cap > 0) {
         if (it.price != null) { if (it.price > cap) return false; }
         else if (!(it.cap && it.cap <= cap)) {
-          if (state.capStrict) return false;            /* 가격이 확인된 곳만 보기 */
           if (it.hi && cap <= 100000) {                 /* 코스 위주의 고가 식당은 10만 원 이하 상한에서 제외 */
             if (!(state.mode === 'near' && (it.dist == null || it.dist > state.radius))) hiCut++;
             return false;
           }
-          it.priceUnknown = true;
+          it.priceUnknown = true;                       /* 가격을 모르는 곳은 순위에 넣지 않고 따로 모은다 (render) */
         }
       }
       it.st = openStatus(it.hours, t);
@@ -448,43 +447,54 @@
   }
   function render() {
     build(); shown = filtered();
+    unknown = shown.filter(function (it) { return it.priceUnknown; }); shown = shown.filter(function (it) { return !it.priceUnknown; });
     var cap = capNow(), place = state.mode === 'near' ? (state.org && state.org.map ? '지도에서 고른 자리 ' : '내 주변 ') + (state.radius < 1000 ? state.radius + 'm' : state.radius / 1000 + 'km') : (state.dg || state.sg || state.sd);
     $('sumTitle').textContent = place + ' · ' + (state.cuisine === '전체' ? '모든 요리' : state.cuisine) + (cap > 0 ? ' · 1인 ' + won(cap) + ' 이하' : '') + (state.openOnly ? ' · 영업 중' : '') + (state.parkOnly ? ' · 주차 가능' : '') + (byDist() ? ' · 가까운 순' : '');
-    $('sumCount').textContent = '조건에 맞는 ' + shown.length + '곳' + (items.length !== shown.length ? ' / 불러온 ' + items.length + '곳' : '');
+    $('sumCount').textContent = '조건에 맞는 ' + shown.length + '곳' + (unknown.length ? ' · 가격 미확인 ' + unknown.length + '곳은 따로' : '') + (items.length !== shown.length ? ' / 불러온 ' + items.length + '곳' : '');
     $('liveNote').textContent = state.liveBusy ? '카카오맵에서 식당을 불러오는 중입니다…' : state.sort === 'dist' && !state.org ? '가까운 순으로 보려면 「내 주변」에서 「내 위치 잡기」를 먼저 눌러 주세요. 지금은 점수 순입니다.' : state.liveMsg;
     $('liveNote').hidden = !$('liveNote').textContent;
     var ul = $('list'); ul.textContent = '';
     if (!shown.length) {
-      var msg = state.mode === 'near' && !state.org ? '「내 위치 잡기」를 누르면 반경 안의 식당을 점수 순으로 보여 줍니다.' : state.liveBusy ? '불러오는 중입니다…' : (cap > 0 && state.capStrict ? '가격이 확인된 식당 가운데 조건에 맞는 곳이 없습니다. 「가격이 확인된 곳만」을 끄면 가격을 모르는 식당도 함께 나옵니다.' : '조건에 맞는 식당이 없습니다. 금액 상한이나 요리 종류를 넓혀 보세요.');
+      var msg = state.mode === 'near' && !state.org ? '「내 위치 잡기」를 누르면 반경 안의 식당을 점수 순으로 보여 줍니다.' : state.liveBusy ? '불러오는 중입니다…' : (unknown.length ? '가격이 확인된 식당 가운데 1인 ' + won(cap) + ' 이하인 곳이 없습니다. 가격을 모르는 ' + unknown.length + '곳은 아래 「가격 미확인」에 따로 모아 두었습니다.' : '조건에 맞는 식당이 없습니다. 금액 상한이나 요리 종류를 넓혀 보세요.');
       var kids = [el('span', { text: msg })];
       if (state.mode === 'region') kids.push(el('a', { class: 'btn sm', href: 'https://map.naver.com/p/search/' + encodeURIComponent([state.sg, state.dg, state.cuisine === '전체' ? '' : state.cuisine, '맛집'].filter(Boolean).join(' ')), target: '_blank', rel: 'noopener', text: '네이버 지도에서 찾아보기' }));
       ul.appendChild(el('li', { class: 'empty' }, kids));
     }
-    var rank = 0;
-    shown.slice(0, 120).forEach(function (it) {
-      var ranked = byDist() ? it.dist != null : it.sc.total > 0; if (ranked) rank++;
-      it.rank = ranked ? rank : 0;
+    function card(it, ranked, no) {
       var meta = [it.c, it.dg || it.sg, it.dist != null ? distText(it.dist) : null, priceText(it)].filter(Boolean).join(' · ');
       var tags = badgeTags(it).map(function (b) { return el('span', { class: 'tag b', text: b }); });
       if (it.value) tags.push(el('span', { class: 'tag v', text: '가성비' }));
       if (it.park) tags.push(el('span', { class: 'tag ' + (it.park === 'y' ? 'pk' : 'npk'), text: it.park === 'y' ? '주차 가능' : '주차 불가' }));
       it.tags.slice(0, 2).forEach(function (t) { if (!/빕 구르망|백년가게|블루리본|50 베스트/.test(t)) tags.push(el('span', { class: 'tag', text: t })); });
       if (it.miss) tags.push(el('span', { class: 'tag', text: '카카오맵에서 못 찾음' }));
-      ul.appendChild(el('li', null, [el('button', { type: 'button', class: 'card', onclick: function () { openSheet(it.key); } }, [
-        el('span', { class: 'rank' + (ranked ? '' : ' plain'), text: ranked ? String(rank) : '–' }),
+      return el('li', null, [el('button', { type: 'button', class: 'card', onclick: function () { openSheet(it.key); } }, [
+        el('span', { class: 'rank' + (ranked ? '' : ' plain'), text: ranked ? String(no) : '–' }),
         el('h3', { text: it.name }),
         el('span', { class: 'score', text: it.sc.total.toFixed(it.sc.total % 1 ? 2 : 0).replace(/(\.\d)0$/, '$1') }, [el('small', { text: '점' })]),
         el('span', { class: 'meta' }, [meta + ' ', el('span', { class: 'pill st-' + it.st.code, text: it.st.text.split(' · ')[0] })]),
         it.best ? el('span', { class: 'meta', text: '인기 메뉴 · ' + it.best }) : it.menu ? el('span', { class: 'meta', text: (it.cur ? '대표 메뉴 · ' : '') + it.menu }) : null,
         tags.length ? el('span', { class: 'tags' }, tags) : null
-      ])]));
+      ])]);
+    }
+    var rank = 0;
+    shown.slice(0, 120).forEach(function (it) {
+      var ranked = byDist() ? it.dist != null : it.sc.total > 0; if (ranked) rank++;
+      it.rank = ranked ? rank : 0;
+      ul.appendChild(card(it, ranked, rank));
     });
+    /* 가격 미확인: 금액 상한을 걸면 가격을 모르는 곳은 순위에서 빼고 여기에 따로 모은다 */
+    var ub = $('unkBox'), ul2 = $('unkList'); ul2.textContent = '';
+    ub.hidden = !unknown.length;
+    if (unknown.length) {
+      $('btnUnk').textContent = '가격 미확인 ' + unknown.length + '곳 ' + (state.unkOpen ? '접기' : '보기');
+      $('btnUnk').setAttribute('aria-expanded', String(state.unkOpen));
+      $('unkNote').textContent = '가격을 몰라 1인 ' + won(cap) + ' 이하인지 알 수 없는 곳입니다. 순위에는 넣지 않았습니다. 식당을 눌러 가격을 확인하거나 직접 넣으면 순위 목록으로 옮겨집니다.';
+      ul2.hidden = !state.unkOpen;
+      if (state.unkOpen) unknown.slice(0, 120).forEach(function (it) { it.rank = 0; ul2.appendChild(card(it, false, 0)); });
+    }
     var cutNow = hiCut;
-    var unk = cap > 0 ? shown.filter(function (it) { return it.priceUnknown; }).length : 0;
     $('capNote').hidden = !(cap > 0);
-    $('capNote').textContent = cap > 0 ? (state.capStrict
-      ? '가격이 확인된 곳 가운데 1인 ' + won(cap) + ' 이하만 보여 줍니다. 가격 자료는 조사해 둔 식당에만 있어서, 다른 지역은 비어 보일 수 있습니다.'
-      : '가격이 확인돼 조건에 맞는 ' + (shown.length - unk) + '곳과, 가격을 아직 모르는 ' + unk + '곳을 함께 보여 줍니다. 가격을 모르는 곳은 식당을 눌러 네이버 지도에서 확인하거나 직접 넣을 수 있습니다.' + (cutNow ? ' 코스 요리 위주의 고가 식당 ' + cutNow + '곳은 뺐습니다.' : '')) : '';
+    $('capNote').textContent = cap > 0 ? '가격이 확인된 곳 가운데 1인 ' + won(cap) + ' 이하인 ' + shown.length + '곳의 순위입니다.' + (unknown.length ? ' 가격을 모르는 ' + unknown.length + '곳은 순위에서 빼고 맨 아래 「가격 미확인」에 따로 모았습니다.' : '') + (cutNow ? ' 코스 요리 위주의 고가 식당 ' + cutNow + '곳은 뺐습니다.' : '') : '';
     $('critNow').textContent = '점수 기준: ' + presetName();
     $('dataNote').textContent = '조사해 둔 자료가 없는 지역은 카카오맵 검색 순서와 공신력 있는 평가만으로 순위가 매겨집니다. 식당을 눌러 평점·가성비·가격·주차를 넣으면 순위에 반영됩니다.';
     var t = kstNow(); $('stamp').textContent = DAYS[t.d] + ' ' + hm(t.m) + ' 기준';
@@ -888,7 +898,7 @@
     sd.value = state.sd; fillSg(); $('inDg').value = state.dg; $('selRad').value = String(state.radius);
     var known = [0, 7000, 8000, 10000, 15000, 20000, 30000, 50000, 100000].indexOf(state.cap) >= 0;
     $('selCap').value = known ? String(state.cap) : '-1'; if (!known) { $('inCap').value = state.cap; state.cap = -1; }
-    $('capWrap').hidden = state.cap !== -1; $('capStrictWrap').hidden = !capNow(); $('chkCapStrict').checked = state.capStrict;
+    $('capWrap').hidden = state.cap !== -1;
     var cz = $('cuisines');
     CUISINES.forEach(function (c) {
       cz.appendChild(el('button', { type: 'button', class: 'chip', 'aria-pressed': String(c === state.cuisine), text: c, onclick: function () { setCuisine(c); } }));
@@ -909,9 +919,9 @@
       setOrigin({ lat: c.lat, lon: c.lng, map: true });
     };
     $('btnToMap').onclick = function () { showTab('map'); };
-    $('selCap').addEventListener('change', function () { state.cap = Number($('selCap').value); $('capWrap').hidden = state.cap !== -1; $('capStrictWrap').hidden = !capNow(); saveUi(); render(); });
-    $('inCap').addEventListener('input', function () { $('capStrictWrap').hidden = !capNow(); saveUi(); render(); });
-    $('chkCapStrict').addEventListener('change', function () { state.capStrict = $('chkCapStrict').checked; saveUi(); render(); });
+    $('selCap').addEventListener('change', function () { state.cap = Number($('selCap').value); $('capWrap').hidden = state.cap !== -1; saveUi(); render(); });
+    $('inCap').addEventListener('input', function () { saveUi(); render(); });
+    $('btnUnk').onclick = function () { state.unkOpen = !state.unkOpen; render(); };
     $('chkOpen').addEventListener('change', function () { state.openOnly = $('chkOpen').checked; render(); });
     $('chkPark').addEventListener('change', function () { state.parkOnly = $('chkPark').checked; render(); });
     $('selSort').value = state.sort;
@@ -958,6 +968,6 @@
 
   /* 시험용: 계산 함수만 꺼내 쓸 수 있게 둠 */
   window.__matjip = { score: score, openStatus: openStatus, span: span, findMatch: findMatch, cuisineOf: cuisineOf, sidoOf: sidoOf, store: store, state: state, render: render,
-    openSheet: openSheet, list: function () { return shown; } };
+    openSheet: openSheet, list: function () { return shown; }, unknown: function () { return unknown; } };
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', init); else init();
 })();

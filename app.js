@@ -41,7 +41,7 @@
 
   /* ---------- 기준(가중치) ---------- */
   var MJ = window.MJ, PF = MJ.PF;
-  var W0 = { value: 10, park: 0, rev: 10, revM: 50, nrk: 8, nrec: 3, nb: 0, mine: 0, star3: 50, star2: 40, star1: 30, bib: 25, a50: 40, a100: 30, rb3: 30, rb2: 25, rb1: 20, bk: 20 };
+  var W0 = { value: 10, park: 0, kk: 5, rev: 10, revM: 50, nrk: 8, nrec: 3, nb: 0, mine: 0, star3: 50, star2: 40, star1: 30, bib: 25, a50: 40, a100: 30, rb3: 30, rb2: 25, rb1: 20, bk: 20 };
   var CRIT = [
     { head: '가성비' },
     { k: 'value', name: '가성비 좋음', desc: '가성비가 좋다고 확인되거나 내가 표시한 곳' },
@@ -50,6 +50,8 @@
     { head: '리뷰 평점 (구글·네이버·카카오·트립어드바이저·캐치테이블)' },
     { k: 'rev', name: '보정 평점 1점마다', desc: '보정 평점에서 3.0을 뺀 값에 곱합니다. 기본 10이면 4.5점은 15점, 5.0점은 20점' },
     { k: 'revM', name: '신뢰 기준 리뷰 수', desc: '리뷰가 이보다 적으면 평점을 기준 평점 4.0 쪽으로 당깁니다. 리뷰 1천 건과 1만 건은 둘 다 충분해 평점으로만 비교됩니다' },
+    { head: '지도 검색 순서 (어느 지역이든 자동)' },
+    { k: 'kk', name: '카카오맵 검색 1번째', desc: '카카오맵이 그 지역·요리 검색에서 먼저 보여 주는 15곳. 1번째가 이 점수이고 뒤로 갈수록 줄어듦. 카카오가 정한 순서라 맛의 평가는 아님' },
     { head: '네이버 조사 (조사해 둔 동네의 식당만 해당)' },
     { k: 'nrk', name: '네이버 리뷰 많은 순 1위', desc: '동네·요리별 지역 검색에서 리뷰가 많은 상위 5곳. 1위가 이 점수이고 한 순위 내려갈 때마다 5분의 1씩 줄어듦' },
     { k: 'nrec', name: '최근 블로그 후기 꾸준함', desc: '최근 90일의 월평균 후기 수가 10배 늘 때마다 더하는 점수(월 9건이면 1배). 짧은 기간에 후기가 몰린 곳은 제외' },
@@ -97,6 +99,7 @@
     if (it.park === 'y') add('주차 가능', w.park);
     var e = MJ.revAdjust(it.pf, w.revM);
     if (e) add('리뷰 보정 평점 ' + e.adj.toFixed(2) + '점 (' + e.txt + ')', MJ.revPoints(e.adj, w.rev));
+    if (it.kpos >= 1 && it.kpos <= 15) add('카카오맵 검색 ' + it.kpos + '번째', w.kk * (16 - it.kpos) / 15);
     var nv = it.nv;
     if (nv && nv.rk >= 1 && nv.rk <= 5) add('네이버 「' + nv.rq + '」 리뷰 많은 순 ' + nv.rk + '위', w.nrk * (6 - nv.rk) / 5);
     if (nv && nv.pm > 0 && !nv.burst) add('최근 블로그 후기 월 약 ' + nv.pm + '건', w.nrec * Math.log(1 + nv.pm) / Math.LN10);
@@ -167,14 +170,14 @@
     return kakaoReady;
   }
   function kRun(kind, q, opts, maxPages) {
-    var ck = [kind, q, opts.g || '', opts.loc ? opts.loc.lat.toFixed(4) + ',' + opts.loc.lon.toFixed(4) + ',' + opts.radius : ''].join('|');
+    var ck = [kind, q, opts.g || '', opts.loc ? opts.loc.lat.toFixed(4) + ',' + opts.loc.lon.toFixed(4) + ',' + opts.radius : '', opts.acc ? 'acc' : ''].join('|');
     if (kCache[ck]) return kCache[ck];
     var p = loadKakao().then(function (kakao) {
       return new Promise(function (res, rej) {
         var ps = new kakao.maps.services.Places(), out = [], S = kakao.maps.services.Status;
         var tm = setTimeout(function () { rej(new Error('kakao search timeout')); }, 12000), o = {};
         if (opts.g) o.category_group_code = opts.g;
-        if (opts.loc) { o.location = new kakao.maps.LatLng(opts.loc.lat, opts.loc.lon); o.radius = opts.radius; o.sort = kakao.maps.services.SortBy.DISTANCE; }
+        if (opts.loc) { o.location = new kakao.maps.LatLng(opts.loc.lat, opts.loc.lon); o.radius = opts.radius; if (!opts.acc) o.sort = kakao.maps.services.SortBy.DISTANCE; }
         function cb(data, status, pg) {
           if (status === S.OK) { out = out.concat(data || []); if (pg && pg.hasNextPage && pg.current < maxPages) { pg.nextPage(); return; } clearTimeout(tm); res(out); }
           else if (status === S.ZERO_RESULT) { clearTimeout(tm); res(out); }
@@ -225,7 +228,7 @@
   };
   if (state.sg && (REGIONS[state.sd] || []).indexOf(state.sg) < 0) state.sg = '';
   function saveUi() { lsSet('matjip.ui', { mode: state.mode, sd: state.sd, sg: state.sg, dg: state.dg, cuisine: state.cuisine, cap: state.cap === -1 ? capNow() : state.cap, capUnk: state.capUnk, radius: state.radius, sort: state.sort }); }
-  var curLive = {}, curMiss = {}, items = [], shown = [];
+  var curLive = {}, curMiss = {}, kPos = {}, items = [], shown = [];
 
   /* ---------- 기본 자료와 카카오 결과 맞추기 ---------- */
   function addrOf(p) { return (p.road_address_name || '') + ' ' + (p.address_name || ''); }
@@ -277,6 +280,7 @@
     it.a50 = cur && cur.a50 || 0; it.nb = cur && cur.nb || 0; it.nv = cur && cur.nv || null;
     it.tags = (cur ? cur.t || [] : []).concat(my.tags || []);
     it.hours = my.h || (cur && cur.h) || null;
+    it.kpos = lv && kPos[lv.id] || 0;
     it.lat = lv ? parseFloat(lv.y) : null; it.lon = lv ? parseFloat(lv.x) : null;
     if (!isFinite(it.lat) || !isFinite(it.lon)) { it.lat = it.lon = null; }
     it.dist = state.org && it.lat != null ? distM(state.org.lat, state.org.lon, it.lat, it.lon) : null;
@@ -329,35 +333,39 @@
   var liveSeq = 0, liveTimer = null;
   function refreshLive() { clearTimeout(liveTimer); liveTimer = setTimeout(doLive, 350); render(); }
   function doLive() {
-    var seq = ++liveSeq, jobs = [], qs = QUERIES[state.cuisine] || QUERIES['전체'];
-    state.live = []; state.liveMsg = '';
+    var seq = ++liveSeq, jobs = [], ranked = [], qs = QUERIES[state.cuisine] || QUERIES['전체'];
+    state.live = []; kPos = {}; state.liveMsg = '';
     if (state.mode === 'region') {
       if (!state.sg && !state.dg) { state.liveBusy = false; state.liveMsg = '시·군·구를 고르거나 동네 이름을 넣으면 카카오맵에서 그 지역 식당을 함께 불러옵니다.'; render(); return; }
       var place = [state.sd, state.sg === '세종시' ? '' : state.sg, state.dg].filter(Boolean).join(' ');
-      qs.forEach(function (q) { jobs.push(kRun('kw', place + ' ' + q.kw, { g: q.g }, 3)); });
+      qs.forEach(function (q) { ranked.push(jobs.length); jobs.push(kRun('kw', place + ' ' + q.kw, { g: q.g }, 3)); });
     } else {
       if (!state.org) { state.liveBusy = false; render(); return; }
       var o = { loc: state.org, radius: state.radius };
       if (state.cuisine === '전체') jobs.push(kRun('cat', 'FD6', o, 3));
       qs.forEach(function (q) { jobs.push(kRun('kw', q.kw, { g: q.g, loc: state.org, radius: state.radius }, 3)); });
+      qs.forEach(function (q) { ranked.push(jobs.length); jobs.push(kRun('kw', q.kw, { g: q.g, loc: state.org, radius: state.radius, acc: true }, 1)); });
     }
     state.liveBusy = true; render();
     Promise.all(jobs.map(function (p) { return p.then(function (v) { return { ok: true, v: v }; }, function () { return { ok: false }; }); })).then(function (rs) {
       if (seq !== liveSeq) return;
-      var seen = {}, out = [], okN = 0;
-      rs.forEach(function (r) {
+      var seen = {}, out = [], okN = 0, pos = {};
+      rs.forEach(function (r, ji) {
         if (!r.ok) return; okN++;
+        var isRank = ranked.indexOf(ji) >= 0, n = 0;
         r.v.forEach(function (p) {
-          if (!p || !p.id || seen[p.id]) return;
+          if (!p || !p.id) return;
           if (state.mode === 'region') {
             var a = addrOf(p);
             if (sidoOf(p.address_name || p.road_address_name) !== state.sd) return;
             if (state.sg && state.sg !== '세종시' && a.indexOf(state.sg) < 0) return;
           }
+          if (isRank && p && p.id) { n++; if (!pos[p.id] || n < pos[p.id]) pos[p.id] = n; }
+          if (seen[p.id]) return;
           seen[p.id] = 1; out.push(p);
         });
       });
-      state.live = out; state.liveBusy = false;
+      state.live = out; kPos = pos; state.liveBusy = false;
       if (!okN) state.liveMsg = '카카오맵에 연결하지 못해 기본 자료만 보여 줍니다. 인터넷 연결을 확인한 뒤 조건을 다시 골라 보세요.';
       render();
       resolveCurated(seq);
@@ -452,7 +460,7 @@
       ])]));
     });
     $('critNow').textContent = '점수 기준: ' + presetName();
-    $('dataNote').textContent = '점수가 0점인 곳은 아직 평가 자료가 없는 식당입니다. 눌러서 별점·가성비·가격을 넣으면 순위에 들어갑니다.';
+    $('dataNote').textContent = '조사해 둔 자료가 없는 지역은 카카오맵 검색 순서와 공신력 있는 평가만으로 순위가 매겨집니다. 식당을 눌러 평점·가성비·가격·주차를 넣으면 순위에 반영됩니다.';
     var t = kstNow(); $('stamp').textContent = DAYS[t.d] + ' ' + hm(t.m) + ' 기준';
     if (state.tab === 'map') drawMap();
   }
@@ -776,7 +784,7 @@
   function setMode(m) {
     state.mode = m;
     $('mRegion').setAttribute('aria-pressed', String(m === 'region')); $('mNear').setAttribute('aria-pressed', String(m === 'near'));
-    $('rowRegion').hidden = m !== 'region'; $('rowNear').hidden = m !== 'near';
+    $('rowRegion').hidden = m !== 'region'; $('rowNear').hidden = m !== 'near'; $('regionHint').hidden = m !== 'region';
     $('nearNote').hidden = m !== 'near' || !$('nearNote').textContent; fitKey = '';
     saveUi(); refreshLive();
   }

@@ -153,7 +153,7 @@ a{color:var(--accent)}
       <div class="row" id="rowRegion">
         <label class="f">시·도<select id="selSd"></select></label>
         <label class="f">시·군·구<select id="selSg"></select></label>
-        <label class="f">동네·역 이름<input type="text" id="inDg" list="dgList" placeholder="예: 평촌" autocomplete="off" enterkeyhint="search"></label>
+        <label class="f">동네·역 이름 (선택)<input type="text" id="inDg" list="dgList" placeholder="예: 평촌, 강남역, 해운대" autocomplete="off" enterkeyhint="search"></label>
         <datalist id="dgList"></datalist>
       </div>
       <div class="row" id="rowNear" hidden>
@@ -162,6 +162,7 @@ a{color:var(--accent)}
           <option value="500">500m</option><option value="1000" selected>1km</option><option value="2000">2km</option><option value="3000">3km</option><option value="5000">5km</option><option value="10000">10km</option>
         </select></label>
       </div>
+      <p class="note" id="regionHint" style="margin:0">전국 어디든 시·도와 시·군·구를 고르면 그 지역 식당이 나옵니다. 동네나 역 이름을 넣으면 더 좁혀 봅니다.</p>
       <div class="note" id="nearNote" hidden></div>
       <div class="chips" id="cuisines" role="group" aria-label="요리 종류"></div>
       <div class="row">

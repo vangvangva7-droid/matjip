@@ -191,11 +191,11 @@
     mode: ui.mode === 'near' ? 'near' : 'region',
     sd: REGIONS[ui.sd] ? ui.sd : '경기', sg: ui.sg != null ? ui.sg : '안양시', dg: ui.dg != null ? ui.dg : '평촌',
     cuisine: CUISINES.indexOf(ui.cuisine) >= 0 ? ui.cuisine : '전체',
-    cap: ui.cap || 0, capUnk: !!ui.capUnk, openOnly: false, radius: ui.radius || 1000,
+    cap: ui.cap || 0, capUnk: !!ui.capUnk, openOnly: false, radius: ui.radius || 1000, sort: ui.sort === 'dist' ? 'dist' : 'score',
     me: null, org: null, myReg: null, locMsg: '', locWarn: false, live: [], liveBusy: false, liveMsg: '', tab: 'list', sel: null
   };
   if (state.sg && (REGIONS[state.sd] || []).indexOf(state.sg) < 0) state.sg = '';
-  function saveUi() { lsSet('matjip.ui', { mode: state.mode, sd: state.sd, sg: state.sg, dg: state.dg, cuisine: state.cuisine, cap: state.cap === -1 ? capNow() : state.cap, capUnk: state.capUnk, radius: state.radius }); }
+  function saveUi() { lsSet('matjip.ui', { mode: state.mode, sd: state.sd, sg: state.sg, dg: state.dg, cuisine: state.cuisine, cap: state.cap === -1 ? capNow() : state.cap, capUnk: state.capUnk, radius: state.radius, sort: state.sort }); }
   var curLive = {}, curMiss = {}, items = [], shown = [];
 
   /* ---------- 기본 자료와 카카오 결과 맞추기 ---------- */
@@ -268,6 +268,7 @@
     state.live.forEach(function (lv) { if (!used[lv.id]) { used[lv.id] = 1; out.push(make('k' + lv.id, null, lv)); } });
     items = out;
   }
+  function byDist() { return state.sort === 'dist' && !!state.org; }
   function capNow() { return state.cap === -1 ? (parseInt($('inCap').value, 10) || 0) : state.cap; }
   function filtered() {
     var cap = capNow(), t = kstNow();
@@ -282,6 +283,10 @@
       if (state.openOnly && it.st.code !== 'open') return false;
       return true;
     }).sort(function (a, b) {
+      if (byDist()) {                       /* 가까운 순: 거리를 아는 곳이 먼저, 그 안에서 가까운 순 */
+        if ((a.dist == null) !== (b.dist == null)) return a.dist == null ? 1 : -1;
+        if (a.dist != null && a.dist !== b.dist) return a.dist - b.dist;
+      }
       if (b.sc.total !== a.sc.total) return b.sc.total - a.sc.total;
       if (!!a.cur !== !!b.cur) return a.cur ? -1 : 1;
       if (a.dist != null && b.dist != null && a.dist !== b.dist) return a.dist - b.dist;
@@ -384,9 +389,9 @@
   function render() {
     build(); shown = filtered();
     var cap = capNow(), place = state.mode === 'near' ? (state.org && state.org.map ? '지도에서 고른 자리 ' : '내 주변 ') + (state.radius < 1000 ? state.radius + 'm' : state.radius / 1000 + 'km') : (state.dg || state.sg || state.sd);
-    $('sumTitle').textContent = place + ' · ' + (state.cuisine === '전체' ? '모든 요리' : state.cuisine) + (cap > 0 ? ' · 1인 ' + won(cap) + ' 이하' : '') + (state.openOnly ? ' · 영업 중' : '');
+    $('sumTitle').textContent = place + ' · ' + (state.cuisine === '전체' ? '모든 요리' : state.cuisine) + (cap > 0 ? ' · 1인 ' + won(cap) + ' 이하' : '') + (state.openOnly ? ' · 영업 중' : '') + (byDist() ? ' · 가까운 순' : '');
     $('sumCount').textContent = '조건에 맞는 ' + shown.length + '곳' + (items.length !== shown.length ? ' / 불러온 ' + items.length + '곳' : '');
-    $('liveNote').textContent = state.liveBusy ? '카카오맵에서 식당을 불러오는 중입니다…' : state.liveMsg;
+    $('liveNote').textContent = state.liveBusy ? '카카오맵에서 식당을 불러오는 중입니다…' : state.sort === 'dist' && !state.org ? '가까운 순으로 보려면 「내 주변」에서 「내 위치 잡기」를 먼저 눌러 주세요. 지금은 점수 순입니다.' : state.liveMsg;
     $('liveNote').hidden = !$('liveNote').textContent;
     var ul = $('list'); ul.textContent = '';
     if (!shown.length) {
@@ -397,7 +402,7 @@
     }
     var rank = 0;
     shown.slice(0, 120).forEach(function (it) {
-      var ranked = it.sc.total > 0; if (ranked) rank++;
+      var ranked = byDist() ? it.dist != null : it.sc.total > 0; if (ranked) rank++;
       it.rank = ranked ? rank : 0;
       var meta = [it.c, it.dg || it.sg, it.dist != null ? distText(it.dist) : null, priceText(it)].filter(Boolean).join(' · ');
       var tags = badgeTags(it).map(function (b) { return el('span', { class: 'tag b', text: b }); });
@@ -568,11 +573,11 @@
     if (!window.L) { note.textContent = '지도 자료를 받지 못했습니다. 인터넷 연결을 확인해 주세요.'; return; }
     if (state.mode === 'near' && !state.org) { note.textContent = state.locMsg || '「내 위치 주변」을 누르면 반경 안의 식당을 지도에 순위 번호로 표시합니다.'; return; }
     if (state.liveBusy) { note.textContent = '식당을 불러오는 중입니다…'; return; }
-    note.textContent = $('sumTitle').textContent + ' — 지도에 ' + mapN + '곳' + (shown.length > mapN ? ' (위치를 확인하지 못한 ' + (shown.length - mapN) + '곳은 순위 화면에)' : '') + '. 숫자는 순위, 누르면 정보가 뜹니다.';
+    note.textContent = $('sumTitle').textContent + ' — 지도에 ' + mapN + '곳' + (shown.length > mapN ? ' (위치를 확인하지 못한 ' + (shown.length - mapN) + '곳은 순위 화면에)' : '') + '. 숫자는 ' + (byDist() ? '가까운 순서' : '순위') + ', 누르면 정보가 뜹니다.';
   }
   function popupFor(it) {
     return el('div', { class: 'pop' }, [
-      el('b', { text: (it.rank ? it.rank + '위 ' : '') + it.name }),
+      el('b', { text: (it.rank ? it.rank + (byDist() ? '번째로 가까움 · ' : '위 ') : '') + it.name }),
       el('div', { text: [it.sc.total + '점', it.c, priceText(it)].join(' · ') }),
       el('div', null, [el('span', { class: 'pill st-' + it.st.code, text: it.st.text }), it.dist != null ? ' ' + distText(it.dist) : null]),
       it.best || it.menu ? el('div', { class: 'note', text: it.best ? '인기 메뉴 · ' + it.best : it.menu }) : null,
@@ -710,6 +715,8 @@
     $('inCap').addEventListener('input', function () { $('capUnkWrap').hidden = !capNow(); saveUi(); render(); });
     $('chkCapUnk').addEventListener('change', function () { state.capUnk = $('chkCapUnk').checked; saveUi(); render(); });
     $('chkOpen').addEventListener('change', function () { state.openOnly = $('chkOpen').checked; render(); });
+    $('selSort').value = state.sort;
+    $('selSort').addEventListener('change', function () { state.sort = $('selSort').value === 'dist' ? 'dist' : 'score'; saveUi(); render(); });
     $('mRegion').onclick = function () { setMode('region'); };
     $('mNear').onclick = function () { setMode('near'); };
     $('btnGps').onclick = gpsFix;

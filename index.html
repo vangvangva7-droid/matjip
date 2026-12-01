@@ -63,6 +63,11 @@ label.f{display:flex;flex-direction:column;gap:3px;font-size:12.5px;color:var(--
 .chips{display:flex;gap:6px;overflow-x:auto;padding-bottom:2px;scrollbar-width:none}
 .chips::-webkit-scrollbar{display:none}
 .chip{flex:0 0 auto;border:1px solid var(--line);background:var(--surface);border-radius:999px;padding:7px 13px;font-size:14.5px;color:var(--ink);white-space:nowrap}
+.sug{display:flex;flex-direction:column;gap:6px}
+.sugrow{display:flex;gap:8px;align-items:flex-start}
+.suglab{flex:0 0 32px;font-size:12.5px;color:var(--muted);padding-top:9px}
+.sugchips{display:flex;flex-wrap:wrap;gap:6px;flex:1;min-width:0}
+.chip.more{border-style:dashed;color:var(--muted)}
 .chip[aria-pressed="true"]{background:var(--accent);border-color:var(--accent);color:var(--accent-ink);font-weight:700}
 .btn{border:1px solid var(--line);background:var(--surface);border-radius:10px;padding:9px 14px;min-height:42px;font-weight:600;text-decoration:none;color:var(--ink);display:inline-flex;align-items:center;justify-content:center;gap:6px;text-align:center}
 .btn.pri{background:var(--accent);border-color:var(--accent);color:var(--accent-ink)}
@@ -155,16 +160,17 @@ a{color:var(--accent)}
       <div class="row" id="rowRegion">
         <label class="f">시·도<select id="selSd"></select></label>
         <label class="f">시·군·구<select id="selSg"></select></label>
-        <label class="f">동네·역 이름 (선택)<input type="text" id="inDg" list="dgList" placeholder="예: 평촌, 강남역, 해운대" autocomplete="off" enterkeyhint="search"></label>
+        <label class="f">동네·역 이름 (선택)<input type="text" id="inDg" list="dgList" placeholder="아래에서 고르거나 직접 입력" autocomplete="off" enterkeyhint="search"></label>
         <datalist id="dgList"></datalist>
       </div>
+      <div class="sug" id="dgSug" hidden></div>
       <div class="row" id="rowNear" hidden>
         <button type="button" class="btn pri grow" id="btnGps">내 위치 잡기</button>
         <label class="f" style="flex:0 1 130px">반경<select id="selRad">
           <option value="500">500m</option><option value="1000" selected>1km</option><option value="2000">2km</option><option value="3000">3km</option><option value="5000">5km</option><option value="10000">10km</option>
         </select></label>
       </div>
-      <p class="note" id="regionHint" style="margin:0">전국 어디든 시·도와 시·군·구를 고르면 그 지역 식당이 나옵니다. 동네나 역 이름을 넣으면 더 좁혀 봅니다.</p>
+      <p class="note" id="regionHint" style="margin:0">전국 어디든 시·도와 시·군·구를 고르면 그 지역 식당이 나옵니다. 시·군·구를 고르면 그 지역의 역·동네 이름이 위에 나오니, 눌러서 좁혀 보세요. 다시 누르면 풀립니다.</p>
       <div class="note" id="nearNote" hidden></div>
       <div class="chips" id="cuisines" role="group" aria-label="요리 종류"></div>
       <div class="row">

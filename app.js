@@ -224,7 +224,7 @@
     sd: REGIONS[ui.sd] ? ui.sd : '경기', sg: ui.sg != null ? ui.sg : '안양시', dg: ui.dg != null ? ui.dg : '평촌',
     cuisine: CUISINES.indexOf(ui.cuisine) >= 0 ? ui.cuisine : '전체',
     cap: ui.cap || 0, capStrict: !!ui.capStrict, openOnly: false, parkOnly: false, radius: ui.radius || 1000, sort: ui.sort === 'dist' ? 'dist' : 'score',
-    me: null, org: null, myReg: null, locMsg: '', locWarn: false, live: [], liveBusy: false, liveMsg: '', tab: 'list', sel: null
+    me: null, org: null, myReg: null, locMsg: '', locWarn: false, live: [], liveBusy: false, liveMsg: '', sug: null, sugBusy: false, tab: 'list', sel: null
   };
   if (state.sg && (REGIONS[state.sd] || []).indexOf(state.sg) < 0) state.sg = '';
   function saveUi() { lsSet('matjip.ui', { mode: state.mode, sd: state.sd, sg: state.sg, dg: state.dg, cuisine: state.cuisine, cap: state.cap === -1 ? capNow() : state.cap, capStrict: state.capStrict, radius: state.radius, sort: state.sort }); }
@@ -258,8 +258,12 @@
     }
     if (cur.sd !== state.sd) return false;
     if (state.sg && cur.sg !== state.sg && (cur.sga || []).indexOf(state.sg) < 0) return false;
-    if (state.dg && (cur.dg || '').indexOf(state.dg) < 0 && cur.n.indexOf(state.dg) < 0) return false;
+    if (state.dg && !dgHit(cur)) return false;
     return true;
+  }
+  function dgHit(cur) {   /* '평촌역'·'관양동'처럼 역·동을 붙여 고른 이름도 조사해 둔 동네 이름('평촌')과 맞춘다 */
+    var d = state.dg, k = d.length > 2 && /[역동]$/.test(d) ? d.slice(0, -1) : d;
+    return (cur.dg || '').indexOf(k) >= 0 || cur.n.indexOf(d) >= 0 || (cur.addr || '').indexOf(d) >= 0;
   }
   function make(key, cur, lv) {
     var my = store.my[key] || {}, meta = my.meta || {}, it = { key: key, cur: cur, live: lv, my: my };
@@ -805,6 +809,63 @@
     if (t === 'crit') renderCrit();
     if (t === 'list' || t === 'map') render();
   }
+  /* ── 동네·역 예시: 시·군·구를 고르면 카카오맵에서 그 지역의 역과 동네 이름을 받아 눌러서 고르게 한다 (그때그때 불러오며 저장하지 않음) ── */
+  var sugSeq = 0, sugMore = {};
+  function dongOf(p) {
+    var a = String(p.address_name || '').split(' '), i;
+    for (i = 1; i < a.length; i++) if (/^[가-힣0-9]+(동|읍|면|가)$/.test(a[i])) return a[i].replace(/(동)\d+가$/, '$1');
+    return '';
+  }
+  function loadSug() {
+    var seq = ++sugSeq, sd = state.sd, sg = state.sg;
+    state.sug = null; state.sugBusy = false; sugMore = {};
+    if (state.mode !== 'region' || !sg) { renderSug(); return; }
+    var place = [sd, sg === '세종시' ? '' : sg].filter(Boolean).join(' '), st = [], dg = [], has = {};
+    function add(list, name) { if (name && !has[name]) { has[name] = 1; list.push(name); } }
+    function here(p) { return sidoOf(p.address_name || p.road_address_name) === sd && (sg === '세종시' || addrOf(p).indexOf(sg) >= 0); }
+    function safe(p) { return p.then(function (v) { return v; }, function () { return null; }); }
+    PLACES.forEach(function (p) {   /* 조사해 둔 식당에 적어 둔 동네 이름을 먼저 */
+      if (p.sd !== sd || (p.sg !== sg && (p.sga || []).indexOf(sg) < 0) || !p.dg) return;
+      p.dg.split('·').forEach(function (n) { n = n.trim(); add(/역$/.test(n) ? st : dg, n); });
+    });
+    state.sugBusy = true; renderSug();
+    Promise.all([
+      safe(kRun('kw', place + ' 지하철역', { g: 'SW8' }, 3)),
+      safe(kRun('kw', place + ' 맛집', { g: 'FD6' }, 3)),
+      safe(kRun('kw', place + ' 주민센터', { g: 'PO3' }, 2))
+    ]).then(function (r) {
+      if (seq !== sugSeq) return;
+      (r[0] || []).filter(here).forEach(function (p) { var n = String(p.place_name || '').split(' ')[0]; if (/역$/.test(n)) add(st, n); });
+      var cnt = {}, names = [];
+      (r[1] || []).filter(here).forEach(function (p) { var d = dongOf(p); if (!d) return; if (!cnt[d]) { cnt[d] = 0; names.push(d); } cnt[d]++; });
+      names.sort(function (a, b) { return cnt[b] - cnt[a]; }).forEach(function (d) { add(dg, d); });   /* 식당이 많은 동네부터 */
+      (r[2] || []).filter(here).forEach(function (p) { add(dg, dongOf(p)); });
+      state.sugBusy = false;
+      state.sug = (r[0] || r[1] || r[2] || st.length || dg.length) ? { st: st, dg: dg } : null;
+      renderSug();
+    });
+  }
+  function sugPick(name) {
+    state.dg = state.dg === name ? '' : name; $('inDg').value = state.dg;
+    saveUi(); renderSug(); refreshLive();
+  }
+  function renderSug() {
+    var box = $('dgSug'), s = state.sug, show = state.mode === 'region' && !!state.sg;
+    box.textContent = ''; box.hidden = !show;
+    if (!show) return;
+    if (!s) { box.appendChild(el('p', { class: 'note', style: 'margin:0', text: state.sugBusy ? '이 지역의 역·동네 이름을 불러오는 중입니다…' : '역·동네 예시를 불러오지 못했습니다. 이름을 직접 써 넣어도 됩니다.' })); return; }
+    if (!s.st.length && !s.dg.length) { box.appendChild(el('p', { class: 'note', style: 'margin:0', text: '이 지역은 보여 드릴 역·동네 예시가 없습니다. 이름을 직접 써 넣어도 됩니다.' })); return; }
+    [['역', s.st, 'st'], ['동네', s.dg, 'dg']].forEach(function (g) {
+      var all = g[1], LIM = 8; if (!all.length) return;
+      var open = !!sugMore[g[2]], list = open ? all : all.slice(0, LIM);
+      if (!open && state.dg && all.indexOf(state.dg) >= LIM) list = list.concat([state.dg]);
+      var chips = list.map(function (n) {
+        return el('button', { type: 'button', class: 'chip', 'aria-pressed': String(state.dg === n), text: n, onclick: function () { sugPick(n); } });
+      });
+      if (all.length > LIM) chips.push(el('button', { type: 'button', class: 'chip more', text: open ? '접기' : '더 보기 +' + (all.length - list.length), onclick: function () { sugMore[g[2]] = !open; renderSug(); } }));
+      box.appendChild(el('div', { class: 'sugrow' }, [el('span', { class: 'suglab', text: g[0] }), el('div', { class: 'sugchips', role: 'group', 'aria-label': g[0] + ' 고르기' }, chips)]));
+    });
+  }
   function fillSg() {
     var s = $('selSg'); s.textContent = '';
     s.appendChild(el('option', { value: '', text: '전체' }));
@@ -818,7 +879,7 @@
     $('mRegion').setAttribute('aria-pressed', String(m === 'region')); $('mNear').setAttribute('aria-pressed', String(m === 'near'));
     $('rowRegion').hidden = m !== 'region'; $('rowNear').hidden = m !== 'near'; $('regionHint').hidden = m !== 'region';
     $('nearNote').hidden = m !== 'near' || !$('nearNote').textContent; fitKey = '';
-    saveUi(); refreshLive();
+    saveUi(); loadSug(); refreshLive();
   }
   function init() {
     var sd = $('selSd');
@@ -832,9 +893,9 @@
       cz.appendChild(el('button', { type: 'button', class: 'chip', 'aria-pressed': String(c === state.cuisine), text: c, onclick: function () { setCuisine(c); } }));
       $('mapCui').appendChild(el('option', { value: c, text: c === '전체' ? '모든 요리' : c }));
     });
-    sd.addEventListener('change', function () { state.sd = sd.value; state.sg = ''; state.dg = ''; $('inDg').value = ''; fillSg(); saveUi(); refreshLive(); });
-    $('selSg').addEventListener('change', function () { state.sg = $('selSg').value; state.dg = ''; $('inDg').value = ''; fillSg(); saveUi(); refreshLive(); });
-    $('inDg').addEventListener('change', function () { state.dg = $('inDg').value.trim(); saveUi(); refreshLive(); });
+    sd.addEventListener('change', function () { state.sd = sd.value; state.sg = ''; state.dg = ''; $('inDg').value = ''; fillSg(); saveUi(); loadSug(); refreshLive(); });
+    $('selSg').addEventListener('change', function () { state.sg = $('selSg').value; state.dg = ''; $('inDg').value = ''; fillSg(); saveUi(); loadSug(); refreshLive(); });
+    $('inDg').addEventListener('change', function () { state.dg = $('inDg').value.trim(); saveUi(); renderSug(); refreshLive(); });
     $('selRad').addEventListener('change', function () { setRadius($('selRad').value); });
     $('mapRad').value = String(state.radius); $('mapCui').value = state.cuisine;
     $('mapRad').addEventListener('change', function () { setRadius($('mapRad').value); });
@@ -889,7 +950,7 @@
       save(); msg.textContent = '식당 ' + n + '곳의 평가와 가중치를 불러왔습니다.';
     };
     $('aboutNote').textContent = '기본 자료는 ' + (window.DATA_ASOF || '') + ' 기준 ' + PLACES.length + '곳입니다. 미쉐린 가이드 2026, 아시아 50 베스트 레스토랑 2026, 블루리본, 백년가게, 식당 소개와 후기에서 확인된 내용만 넣었고, 식당마다 출처를 적어 두었습니다. 그 밖의 식당은 카카오맵에서 실시간으로 불러오며, 카카오가 주는 정보는 이름·분류·주소·전화·위치까지입니다. 별점·가격·영업시간은 카카오에서 받을 수 없어 직접 넣은 값을 씁니다. 가격과 영업시간은 바뀔 수 있습니다.';
-    if (state.mode === 'near') setMode('near'); else refreshLive();
+    if (state.mode === 'near') setMode('near'); else { loadSug(); refreshLive(); }
     setInterval(function () { if ($('sheet').hidden && (state.tab === 'list')) render(); }, 60000);
     if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('sw.js').catch(function () {});
   }

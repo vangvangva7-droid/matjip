@@ -41,10 +41,12 @@
 
   /* ---------- 기준(가중치) ---------- */
   var MJ = window.MJ, PF = MJ.PF;
-  var W0 = { value: 10, rev: 10, revM: 50, nrk: 8, nrec: 3, nb: 0, mine: 0, star3: 50, star2: 40, star1: 30, bib: 25, a50: 40, a100: 30, rb3: 30, rb2: 25, rb1: 20, bk: 20 };
+  var W0 = { value: 10, park: 0, rev: 10, revM: 50, nrk: 8, nrec: 3, nb: 0, mine: 0, star3: 50, star2: 40, star1: 30, bib: 25, a50: 40, a100: 30, rb3: 30, rb2: 25, rb1: 20, bk: 20 };
   var CRIT = [
     { head: '가성비' },
     { k: 'value', name: '가성비 좋음', desc: '가성비가 좋다고 확인되거나 내가 표시한 곳' },
+    { head: '편의' },
+    { k: 'park', name: '주차 가능', desc: '기본 0점: 표시만 하고 순위에는 넣지 않음. 차로 다니면 올려 보세요' },
     { head: '리뷰 평점 (구글·네이버·카카오·트립어드바이저·캐치테이블)' },
     { k: 'rev', name: '보정 평점 1점마다', desc: '보정 평점에서 3.0을 뺀 값에 곱합니다. 기본 10이면 4.5점은 15점, 5.0점은 20점' },
     { k: 'revM', name: '신뢰 기준 리뷰 수', desc: '리뷰가 이보다 적으면 평점을 기준 평점 4.0 쪽으로 당깁니다. 리뷰 1천 건과 1만 건은 둘 다 충분해 평점으로만 비교됩니다' },
@@ -92,6 +94,7 @@
     var w = store.w, parts = [], total = 0;
     function add(label, pts) { if (!pts) return; pts = Math.round(pts * 100) / 100; parts.push({ label: label, pts: pts }); total += pts; }
     if (it.value) add('가성비 좋음', w.value);
+    if (it.park === 'y') add('주차 가능', w.park);
     var e = MJ.revAdjust(it.pf, w.revM);
     if (e) add('리뷰 보정 평점 ' + e.adj.toFixed(2) + '점 (' + e.txt + ')', MJ.revPoints(e.adj, w.rev));
     var nv = it.nv;
@@ -217,7 +220,7 @@
     mode: ui.mode === 'near' ? 'near' : 'region',
     sd: REGIONS[ui.sd] ? ui.sd : '경기', sg: ui.sg != null ? ui.sg : '안양시', dg: ui.dg != null ? ui.dg : '평촌',
     cuisine: CUISINES.indexOf(ui.cuisine) >= 0 ? ui.cuisine : '전체',
-    cap: ui.cap || 0, capUnk: !!ui.capUnk, openOnly: false, radius: ui.radius || 1000, sort: ui.sort === 'dist' ? 'dist' : 'score',
+    cap: ui.cap || 0, capUnk: !!ui.capUnk, openOnly: false, parkOnly: false, radius: ui.radius || 1000, sort: ui.sort === 'dist' ? 'dist' : 'score',
     me: null, org: null, myReg: null, locMsg: '', locWarn: false, live: [], liveBusy: false, liveMsg: '', tab: 'list', sel: null
   };
   if (state.sg && (REGIONS[state.sd] || []).indexOf(state.sg) < 0) state.sg = '';
@@ -266,6 +269,7 @@
     it.cap = cur && cur.cap || null;
     it.pn = cur && cur.pn || '';
     it.menu = cur && cur.menu || (lv ? String(lv.category_name || '').split('>').pop().trim() : '');
+    it.park = my.park || (cur && cur.park) || ''; it.parkNote = my.park ? '내가 넣음' : (cur && cur.parkNote) || '';
     it.best = my.best || (cur && cur.best) || ''; it.bestNote = my.best ? '내가 넣음' : (cur && cur.bestNote) || '';
     it.value = my.value != null ? my.value : !!(cur && cur.v);
     it.ms = cur && cur.ms || 0; it.bib = !!(cur && cur.bib); it.rb = cur && cur.rb || 0; it.bk = !!(cur && cur.bk);
@@ -307,6 +311,7 @@
       }
       it.st = openStatus(it.hours, t);
       if (state.openOnly && it.st.code !== 'open') return false;
+      if (state.parkOnly && it.park !== 'y') return false;
       return true;
     }).sort(function (a, b) {
       if (byDist()) {                       /* 가까운 순: 거리를 아는 곳이 먼저, 그 안에서 가까운 순 */
@@ -416,7 +421,7 @@
   function render() {
     build(); shown = filtered();
     var cap = capNow(), place = state.mode === 'near' ? (state.org && state.org.map ? '지도에서 고른 자리 ' : '내 주변 ') + (state.radius < 1000 ? state.radius + 'm' : state.radius / 1000 + 'km') : (state.dg || state.sg || state.sd);
-    $('sumTitle').textContent = place + ' · ' + (state.cuisine === '전체' ? '모든 요리' : state.cuisine) + (cap > 0 ? ' · 1인 ' + won(cap) + ' 이하' : '') + (state.openOnly ? ' · 영업 중' : '') + (byDist() ? ' · 가까운 순' : '');
+    $('sumTitle').textContent = place + ' · ' + (state.cuisine === '전체' ? '모든 요리' : state.cuisine) + (cap > 0 ? ' · 1인 ' + won(cap) + ' 이하' : '') + (state.openOnly ? ' · 영업 중' : '') + (state.parkOnly ? ' · 주차 가능' : '') + (byDist() ? ' · 가까운 순' : '');
     $('sumCount').textContent = '조건에 맞는 ' + shown.length + '곳' + (items.length !== shown.length ? ' / 불러온 ' + items.length + '곳' : '');
     $('liveNote').textContent = state.liveBusy ? '카카오맵에서 식당을 불러오는 중입니다…' : state.sort === 'dist' && !state.org ? '가까운 순으로 보려면 「내 주변」에서 「내 위치 잡기」를 먼저 눌러 주세요. 지금은 점수 순입니다.' : state.liveMsg;
     $('liveNote').hidden = !$('liveNote').textContent;
@@ -434,6 +439,7 @@
       var meta = [it.c, it.dg || it.sg, it.dist != null ? distText(it.dist) : null, priceText(it)].filter(Boolean).join(' · ');
       var tags = badgeTags(it).map(function (b) { return el('span', { class: 'tag b', text: b }); });
       if (it.value) tags.push(el('span', { class: 'tag v', text: '가성비' }));
+      if (it.park) tags.push(el('span', { class: 'tag ' + (it.park === 'y' ? 'pk' : 'npk'), text: it.park === 'y' ? '주차 가능' : '주차 불가' }));
       it.tags.slice(0, 2).forEach(function (t) { if (!/빕 구르망|백년가게|블루리본|50 베스트/.test(t)) tags.push(el('span', { class: 'tag', text: t })); });
       if (it.miss) tags.push(el('span', { class: 'tag', text: '카카오맵에서 못 찾음' }));
       ul.appendChild(el('li', null, [el('button', { type: 'button', class: 'card', onclick: function () { openSheet(it.key); } }, [
@@ -478,6 +484,7 @@
     kv('지금', el('span', { class: 'pill st-' + it.st.code, text: it.st.text }));
     kv('영업시간', hoursText(it.hours));
     kv('요리', it.c);
+    kv('주차', (it.park === 'y' ? '가능' : it.park === 'n' ? '불가' : '확인되지 않음') + (it.parkNote ? ' · ' + it.parkNote : ''));
     if (it.best) kv('인기 메뉴', it.best + (it.bestNote ? ' (' + it.bestNote + ')' : ''));
     if (it.menu) kv(it.cur ? '대표 메뉴' : '분류', it.menu);
     kv('가격', it.pn || (it.price != null ? '1인 ' + won(it.price) + '~' : it.cap ? '1인 ' + won(it.cap) + ' 이하' : '등록된 가격이 없습니다'));
@@ -540,6 +547,10 @@
           var m = myOf(it); (m.rv = m.rv || []).push({ s: pick, m: memo.value.trim(), d: new Date().toISOString().slice(0, 10), ts: Date.now() }); redo();
         } })]),
       rvList.length ? el('div', null, rvList) : null,
+      el('p', { class: 'note', text: '주차' }),
+      el('div', { class: 'seg' }, [['자료대로', undefined], ['가능', 'y'], ['불가', 'n']].map(function (o) {
+        return el('button', { type: 'button', 'aria-pressed': String(it.my.park === o[1] || (o[1] === undefined && !it.my.park)), text: o[0], onclick: function () { var m = myOf(it); if (o[1]) m.park = o[1]; else delete m.park; redo(); } });
+      })),
       el('p', { class: 'note', text: '가성비' }),
       el('div', { class: 'seg' }, [vBtn('자료대로', undefined), vBtn('좋음', true), vBtn('아님', false)]),
       el('div', { class: 'row' }, [
@@ -740,6 +751,7 @@
     }
     if (b.cf && typeof b.cf === 'object') { o.cf = {}; Object.keys(b.cf).slice(0, 30).forEach(function (k) { if (b.cf[k]) o.cf[str(k, 20)] = 1; }); }
     if (CUISINES.indexOf(b.c) >= 0) o.c = b.c;
+    if (b.park === 'y' || b.park === 'n') o.park = b.park;
     if (typeof b.best === 'string' && b.best.trim()) o.best = str(b.best.trim(), 60);
     return o;
   }
@@ -799,6 +811,7 @@
     $('inCap').addEventListener('input', function () { $('capUnkWrap').hidden = !capNow(); saveUi(); render(); });
     $('chkCapUnk').addEventListener('change', function () { state.capUnk = $('chkCapUnk').checked; saveUi(); render(); });
     $('chkOpen').addEventListener('change', function () { state.openOnly = $('chkOpen').checked; render(); });
+    $('chkPark').addEventListener('change', function () { state.parkOnly = $('chkPark').checked; render(); });
     $('selSort').value = state.sort;
     $('selSort').addEventListener('change', function () { state.sort = $('selSort').value === 'dist' ? 'dist' : 'score'; saveUi(); render(); });
     $('mRegion').onclick = function () { setMode('region'); };

@@ -88,6 +88,8 @@ label.f{display:flex;flex-direction:column;gap:3px;font-size:12.5px;color:var(--
 .tag{font-size:12.5px;border-radius:6px;padding:2px 7px;background:var(--sunk);border:1px solid var(--line);color:var(--ink);line-height:1.45}
 .tag.b{background:transparent;border-color:var(--gold);color:var(--gold);font-weight:700}
 .tag.v{background:var(--good);border-color:var(--good);color:#fff;font-weight:700}
+.tag.pk{background:transparent;border-color:var(--good);color:var(--good);font-weight:700}
+.tag.npk{background:transparent;color:var(--muted)}
 .pill{display:inline-block;font-size:12.5px;font-weight:700;border-radius:999px;padding:1px 8px;border:1px solid var(--c);color:var(--c);line-height:1.5;white-space:nowrap}
 .st-open{--c:var(--good)} .st-break{--c:var(--warn)} .st-closed,.st-off{--c:var(--bad)} .st-before{--c:var(--warn)} .st-unknown{--c:var(--none)}
 .empty{background:var(--surface);border:1px dashed var(--line);border-radius:12px;padding:18px 14px;text-align:center;color:var(--muted);font-size:14.5px;display:flex;flex-direction:column;gap:10px;align-items:center}
@@ -171,6 +173,7 @@ a{color:var(--accent)}
       </div>
       <div class="row">
         <label class="check"><input type="checkbox" id="chkOpen">지금 영업 중만</label>
+        <label class="check"><input type="checkbox" id="chkPark">주차 가능만</label>
         <label class="check" id="capUnkWrap" hidden><input type="checkbox" id="chkCapUnk">가격 모르는 곳도 포함</label>
         <button type="button" class="btn sm" id="btnToMap" style="margin-left:auto">지도로 보기</button>
       </div>

@@ -1,0 +1,18 @@
+{
+  "name": "우리 맛집 순위",
+  "short_name": "맛집 순위",
+  "description": "지역과 내 주변의 식당을 직접 정한 기준 점수로 순위 매겨 보는 앱",
+  "id": "./",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "orientation": "portrait",
+  "lang": "ko",
+  "background_color": "#1f3d32",
+  "theme_color": "#1f3d32",
+  "icons": [
+    { "src": "icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },
+    { "src": "icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any" },
+    { "src": "icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+  ]
+}

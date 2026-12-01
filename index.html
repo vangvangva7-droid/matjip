@@ -1,0 +1,245 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' https://cdnjs.cloudflare.com https://dapi.kakao.com https://t1.kakaocdn.net https://t1.daumcdn.net; style-src 'unsafe-inline' https://cdnjs.cloudflare.com; img-src 'self' data: https://tile.openstreetmap.org https://cdnjs.cloudflare.com; connect-src 'self' https://dapi.kakao.com; manifest-src 'self'; worker-src 'self'; base-uri 'none'; form-action 'none'">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#1f3d32">
+<link rel="manifest" href="manifest.json">
+<link rel="icon" href="icon-192.png">
+<link rel="apple-touch-icon" href="icon-192.png">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="맛집 순위">
+<title>우리 맛집 순위</title>
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css" crossorigin="anonymous">
+<style>
+/* 배치: 휴대폰 앱 화면. 위에 제목줄, 가운데 화면(순위·지도·기준·내 자료 중 하나), 아래 탭 4개. 식당을 누르면 상세 화면이 위로 덮임. */
+:root{
+  --bg:#f0f2ee; --surface:#ffffff; --sunk:#f5f6f2; --ink:#1b2420; --muted:#5a6860; --line:#d8ded6;
+  --bar:#1f3d32; --accent:#b5421a; --accent-ink:#ffffff; --gold:#8f6400;
+  --good:#17805a; --warn:#b06a00; --bad:#bf3a2e; --none:#7f8c85;
+  --font:system-ui,-apple-system,"Apple SD Gothic Neo","Malgun Gothic","Noto Sans KR",sans-serif;
+  --num:ui-monospace,"SF Mono","Roboto Mono",Menlo,Consolas,monospace;
+  color-scheme:light;
+}
+@media (prefers-color-scheme:dark){
+  :root{
+    --bg:#0f1613; --surface:#18221d; --sunk:#131c18; --ink:#e5ece7; --muted:#96a59c; --line:#2a3a32;
+    --bar:#152b24; --accent:#f08b5c; --accent-ink:#2a0f04; --gold:#e3b44f;
+    --good:#45c594; --warn:#efa93f; --bad:#f26c5f; --none:#74857c;
+    color-scheme:dark;
+  }
+}
+*{box-sizing:border-box}
+[hidden]{display:none!important}
+html,body{height:100%;margin:0}
+body{background:var(--bg);color:var(--ink);font:16px/1.5 var(--font);word-break:keep-all;-webkit-text-size-adjust:100%;overscroll-behavior:none;-webkit-tap-highlight-color:transparent}
+button,input,select,textarea{font:inherit;color:inherit}
+button{cursor:pointer}
+:focus-visible{outline:3px solid var(--accent);outline-offset:2px}
+.num{font-family:var(--num);font-variant-numeric:tabular-nums}
+
+.app{height:100%;display:flex;flex-direction:column;max-width:760px;margin:0 auto;background:var(--bg)}
+.bar{background:var(--bar);color:#fff;padding:calc(10px + env(safe-area-inset-top)) calc(14px + env(safe-area-inset-right)) 10px calc(16px + env(safe-area-inset-left));display:flex;gap:10px;align-items:baseline;justify-content:space-between}
+.bar h1{font-size:19px;line-height:1.25;margin:0;font-weight:700;letter-spacing:-.01em}
+.bar .stamp{font-size:12.5px;opacity:.85}
+.view{flex:1;min-height:0;overflow-y:auto;-webkit-overflow-scrolling:touch}
+.pad{padding:12px 14px 24px;display:flex;flex-direction:column;gap:12px}
+
+.tabs{display:flex;background:var(--surface);border-top:1px solid var(--line);padding-bottom:env(safe-area-inset-bottom)}
+.tabs button{flex:1;border:0;background:none;padding:10px 4px 9px;font-size:13.5px;color:var(--muted);border-top:3px solid transparent;font-weight:600}
+.tabs button[aria-selected="true"]{color:var(--accent);border-top-color:var(--accent)}
+
+.panel{background:var(--surface);border:1px solid var(--line);border-radius:12px;padding:12px;display:flex;flex-direction:column;gap:10px}
+.seg{display:flex;border:1px solid var(--line);border-radius:10px;overflow:hidden;background:var(--sunk)}
+.seg button{flex:1;border:0;background:none;padding:9px 6px;font-weight:600;color:var(--muted);font-size:15px}
+.seg button[aria-pressed="true"]{background:var(--bar);color:#fff}
+.row{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+.row>*{min-width:0}
+.grow{flex:1 1 120px}
+select,input[type=text],input[type=number],input[type=time],textarea{border:1px solid var(--line);background:var(--surface);border-radius:9px;padding:9px 10px;min-height:42px;width:100%}
+label.f{display:flex;flex-direction:column;gap:3px;font-size:12.5px;color:var(--muted);flex:1 1 120px;min-width:0}
+.chips{display:flex;gap:6px;overflow-x:auto;padding-bottom:2px;scrollbar-width:none}
+.chips::-webkit-scrollbar{display:none}
+.chip{flex:0 0 auto;border:1px solid var(--line);background:var(--surface);border-radius:999px;padding:7px 13px;font-size:14.5px;color:var(--ink);white-space:nowrap}
+.chip[aria-pressed="true"]{background:var(--accent);border-color:var(--accent);color:var(--accent-ink);font-weight:700}
+.btn{border:1px solid var(--line);background:var(--surface);border-radius:10px;padding:9px 14px;min-height:42px;font-weight:600;text-decoration:none;color:var(--ink);display:inline-flex;align-items:center;justify-content:center;gap:6px;text-align:center}
+.btn.pri{background:var(--accent);border-color:var(--accent);color:var(--accent-ink)}
+.btn.sm{min-height:34px;padding:5px 10px;font-size:14px}
+.check{display:flex;gap:7px;align-items:center;font-size:14.5px}
+.check input{width:20px;height:20px;accent-color:var(--accent)}
+.note{font-size:13px;color:var(--muted);line-height:1.5}
+.note.warn{color:var(--warn)}
+
+.sum{display:flex;justify-content:space-between;gap:8px;align-items:baseline;padding:2px 2px 0}
+.sum b{font-size:16px}
+.sum span{font-size:13px;color:var(--muted);text-align:right}
+
+.list{display:flex;flex-direction:column;gap:8px;list-style:none;margin:0;padding:0}
+.card{background:var(--surface);border:1px solid var(--line);border-radius:12px;padding:11px 12px;display:grid;grid-template-columns:34px 1fr auto;gap:4px 10px;width:100%;text-align:left;align-items:start}
+.rank{grid-row:1 / span 3;font-family:var(--num);font-weight:800;font-size:20px;color:var(--accent);line-height:1.25;text-align:center}
+.rank.plain{color:var(--none);font-size:15px;padding-top:3px}
+.card h3{margin:0;font-size:16.5px;line-height:1.3;font-weight:700;overflow-wrap:anywhere}
+.meta{grid-column:2 / span 2;font-size:13.5px;color:var(--muted);line-height:1.45;overflow-wrap:anywhere}
+.score{font-family:var(--num);font-weight:800;font-size:18px;color:var(--gold);white-space:nowrap;text-align:right;line-height:1.25}
+.score small{display:block;font:500 11px/1.2 var(--font);color:var(--muted)}
+.tags{grid-column:2 / span 2;display:flex;gap:5px;flex-wrap:wrap;margin-top:2px}
+.tag{font-size:12.5px;border-radius:6px;padding:2px 7px;background:var(--sunk);border:1px solid var(--line);color:var(--ink);line-height:1.45}
+.tag.b{background:transparent;border-color:var(--gold);color:var(--gold);font-weight:700}
+.tag.v{background:var(--good);border-color:var(--good);color:#fff;font-weight:700}
+.pill{display:inline-block;font-size:12.5px;font-weight:700;border-radius:999px;padding:1px 8px;border:1px solid var(--c);color:var(--c);line-height:1.5;white-space:nowrap}
+.st-open{--c:var(--good)} .st-break{--c:var(--warn)} .st-closed,.st-off{--c:var(--bad)} .st-before{--c:var(--warn)} .st-unknown{--c:var(--none)}
+.empty{background:var(--surface);border:1px dashed var(--line);border-radius:12px;padding:18px 14px;text-align:center;color:var(--muted);font-size:14.5px;display:flex;flex-direction:column;gap:10px;align-items:center}
+
+#map{flex:1;min-height:320px;background:var(--sunk)}
+.mapwrap{flex:1;min-height:0;display:flex;flex-direction:column;overflow:hidden}
+.maptools{display:flex;gap:6px;flex-wrap:wrap;align-items:center;padding:8px 10px;background:var(--surface);border-bottom:1px solid var(--line)}
+.maptools select{width:auto;min-height:34px;padding:4px 8px;flex:0 0 auto}
+.mapnote{padding:7px 14px;font-size:13px;color:var(--muted);background:var(--surface);border-bottom:1px solid var(--line)}
+.leaflet-popup-content-wrapper,.leaflet-popup-tip{background:var(--surface);color:var(--ink)}
+.leaflet-popup-content{margin:12px 14px}
+.pop{display:flex;flex-direction:column;gap:5px;font-size:14px;line-height:1.45}
+.pop b{font-size:15.5px;overflow-wrap:anywhere}
+.chead{grid-column:1 / -1;margin:8px 0 0;font-size:13.5px;color:var(--accent);font-weight:700;border-bottom:1px solid var(--line);padding-bottom:3px}
+.leaflet-container{font-family:var(--font)}
+.mk{width:30px;height:30px;border-radius:50% 50% 50% 4px;background:#b5421a;color:#fff;font:800 13px/30px ui-monospace,Menlo,monospace;text-align:center;border:2px solid #fff;box-shadow:0 1px 4px rgba(0,0,0,.4)}
+.mk.plain{background:#5a6860}
+.me{width:18px;height:18px;border-radius:50%;background:#1a73e8;border:3px solid #fff;box-shadow:0 0 0 6px rgba(26,115,232,.25)}
+
+.sheet{position:fixed;inset:0;background:var(--bg);z-index:2000;display:flex;flex-direction:column;max-width:760px;margin:0 auto}
+.sheet .bar h1{font-size:17px;overflow-wrap:anywhere}
+.sheet .bar button{border:1px solid rgba(255,255,255,.45);background:rgba(255,255,255,.12);color:#fff;border-radius:9px;padding:6px 12px;font-weight:600;flex:0 0 auto}
+.sec h2{font-size:14px;margin:0 0 6px;color:var(--muted);font-weight:700}
+.kv{display:grid;grid-template-columns:auto 1fr;gap:4px 12px;font-size:15px;margin:0}
+.kv dt{color:var(--muted);white-space:nowrap}
+.kv dd{margin:0;overflow-wrap:anywhere}
+.parts{width:100%;border-collapse:collapse;font-size:14.5px}
+.parts td{padding:5px 0;border-bottom:1px solid var(--line)}
+.parts td:last-child{text-align:right;font-family:var(--num);font-weight:700;white-space:nowrap;padding-left:10px}
+.parts tr.tot td{border-bottom:0;font-size:16px;font-weight:800;color:var(--gold)}
+.stars{display:flex;gap:4px}
+.stars button{border:1px solid var(--line);background:var(--surface);border-radius:9px;width:44px;height:42px;font-size:20px;color:var(--none);line-height:1}
+.stars button.on{color:var(--gold);border-color:var(--gold)}
+.rv{display:flex;justify-content:space-between;gap:8px;align-items:center;font-size:14.5px;padding:6px 0;border-bottom:1px solid var(--line)}
+.rv span{overflow-wrap:anywhere}
+.crit{display:grid;grid-template-columns:1fr 96px;gap:6px 10px;align-items:center}
+.crit label{font-size:15px}
+.crit small{display:block;color:var(--muted);font-size:12.5px}
+.crit input{text-align:right;font-family:var(--num)}
+.days{display:flex;gap:4px;flex-wrap:wrap}
+.days label{display:flex;gap:4px;align-items:center;font-size:14px;border:1px solid var(--line);border-radius:8px;padding:4px 8px}
+a{color:var(--accent)}
+.src{font-size:13px;margin:0;padding-left:18px;color:var(--muted)}
+@media (prefers-reduced-motion:reduce){*{scroll-behavior:auto}}
+</style>
+</head>
+<body>
+<div class="app">
+  <header class="bar"><h1>우리 맛집 순위</h1><span class="stamp" id="stamp"></span></header>
+
+  <main class="view" id="vList"><div class="pad">
+    <section class="panel" aria-label="찾는 방법과 조건">
+      <div class="seg" role="group" aria-label="찾는 방법">
+        <button type="button" id="mRegion" aria-pressed="true">지역으로 찾기</button>
+        <button type="button" id="mNear" aria-pressed="false">내 주변</button>
+      </div>
+      <div class="row" id="rowRegion">
+        <label class="f">시·도<select id="selSd"></select></label>
+        <label class="f">시·군·구<select id="selSg"></select></label>
+        <label class="f">동네·역 이름<input type="text" id="inDg" list="dgList" placeholder="예: 평촌" autocomplete="off" enterkeyhint="search"></label>
+        <datalist id="dgList"></datalist>
+      </div>
+      <div class="row" id="rowNear" hidden>
+        <button type="button" class="btn pri grow" id="btnGps">내 위치 잡기</button>
+        <label class="f" style="flex:0 1 130px">반경<select id="selRad">
+          <option value="500">500m</option><option value="1000" selected>1km</option><option value="2000">2km</option><option value="3000">3km</option><option value="5000">5km</option><option value="10000">10km</option>
+        </select></label>
+      </div>
+      <div class="note" id="nearNote" hidden></div>
+      <div class="chips" id="cuisines" role="group" aria-label="요리 종류"></div>
+      <div class="row">
+        <label class="f">1인 금액<select id="selCap">
+          <option value="0">금액 제한 없음</option><option value="7000">7,000원 이하</option><option value="8000">8,000원 이하</option><option value="10000">1만 원 이하</option><option value="15000">1만 5천 원 이하</option><option value="20000">2만 원 이하</option><option value="30000">3만 원 이하</option><option value="50000">5만 원 이하</option><option value="100000">10만 원 이하</option><option value="-1">직접 입력</option>
+        </select></label>
+        <label class="f" id="capWrap" hidden>상한 금액(원)<input type="number" id="inCap" inputmode="numeric" min="0" step="1000" placeholder="예: 12000"></label>
+      </div>
+      <div class="row">
+        <label class="check"><input type="checkbox" id="chkOpen">지금 영업 중만</label>
+        <label class="check" id="capUnkWrap" hidden><input type="checkbox" id="chkCapUnk">가격 모르는 곳도 포함</label>
+        <button type="button" class="btn sm" id="btnToMap" style="margin-left:auto">지도로 보기</button>
+      </div>
+    </section>
+
+    <div class="sum"><b id="sumTitle"></b><span id="sumCount"></span></div>
+    <div class="note" id="liveNote"></div>
+    <ol class="list" id="list"></ol>
+    <p class="note" id="dataNote"></p>
+  </div></main>
+
+  <main class="view mapwrap" id="vMap" hidden>
+    <div class="maptools">
+      <button type="button" class="btn pri sm" id="mapGps">내 위치 주변</button>
+      <select id="mapRad" aria-label="반경">
+        <option value="500">500m</option><option value="1000">1km</option><option value="2000">2km</option><option value="3000">3km</option><option value="5000">5km</option><option value="10000">10km</option>
+      </select>
+      <select id="mapCui" aria-label="요리 종류"></select>
+      <button type="button" class="btn sm" id="mapHere">이 지도 자리에서 찾기</button>
+    </div>
+    <div class="mapnote" id="mapNote"></div>
+    <div id="map" role="application" aria-label="맛집 지도"></div>
+  </main>
+
+  <main class="view" id="vCrit" hidden><div class="pad">
+    <section class="panel">
+      <div class="sec"><h2>점수 기준과 가중치</h2>
+        <p class="note">식당마다 해당하는 기준의 점수를 모두 더해 총점을 내고, 총점이 높은 순서로 순위를 매깁니다. 숫자를 바꾸면 순위가 바로 다시 계산됩니다.</p></div>
+      <div class="crit" id="critList"></div>
+      <div class="row"><button type="button" class="btn" id="btnCritReset">처음 값으로 되돌리기</button></div>
+    </section>
+    <section class="panel">
+      <div class="sec"><h2>직접 만든 기준</h2>
+        <p class="note">예: 주차 편함, 아이와 가기 좋음, 조용함. 만든 기준은 식당 상세 화면에서 해당하는 곳에 체크합니다.</p></div>
+      <div class="crit" id="customList"></div>
+      <div class="row">
+        <label class="f">기준 이름<input type="text" id="inCName" maxlength="20" placeholder="예: 주차 편함"></label>
+        <label class="f" style="flex:0 1 110px">점수<input type="number" id="inCPts" step="0.1" value="1"></label>
+        <button type="button" class="btn pri" id="btnCAdd" style="align-self:flex-end">기준 추가</button>
+      </div>
+    </section>
+  </div></main>
+
+  <main class="view" id="vData" hidden><div class="pad">
+    <section class="panel">
+      <div class="sec"><h2>내 평가와 설정</h2>
+        <p class="note">별점 리뷰, 가성비 표시, 직접 넣은 가격·영업시간·특징, 가중치는 <b>이 기기에만</b> 저장됩니다. 가족·지인과 맞추려면 아래 글자를 복사해 보내고, 받은 사람은 붙여 넣어 불러옵니다. Claude에게 보내면 모두가 함께 보는 기본 자료에 넣을 수 있습니다.</p></div>
+      <div class="row"><button type="button" class="btn pri" id="btnExport">내 자료 복사하기</button><span class="note" id="expMsg"></span></div>
+      <textarea id="taData" rows="5" placeholder="받은 자료를 여기에 붙여 넣으세요" aria-label="자료 붙여 넣기"></textarea>
+      <div class="row"><button type="button" class="btn" id="btnImport">붙여 넣은 자료 불러오기</button><span class="note" id="impMsg"></span></div>
+    </section>
+    <section class="panel">
+      <div class="sec"><h2>자료 안내</h2></div>
+      <p class="note" id="aboutNote"></p>
+    </section>
+  </div></main>
+
+  <nav class="tabs" role="tablist" aria-label="화면">
+    <button type="button" role="tab" id="tList" aria-selected="true">순위</button>
+    <button type="button" role="tab" id="tMap" aria-selected="false">지도</button>
+    <button type="button" role="tab" id="tCrit" aria-selected="false">점수 기준</button>
+    <button type="button" role="tab" id="tData" aria-selected="false">내 자료</button>
+  </nav>
+</div>
+
+<div class="sheet" id="sheet" hidden role="dialog" aria-modal="true" aria-labelledby="shTitle">
+  <header class="bar"><h1 id="shTitle"></h1><button type="button" id="shClose">닫기</button></header>
+  <div class="view"><div class="pad" id="shBody"></div></div>
+</div>
+
+<script src="regions.js"></script>
+<script src="data.js"></script>
+<script src="core.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js" crossorigin="anonymous" defer></script>
+<script src="app.js" defer></script>
+</body>
+</html>

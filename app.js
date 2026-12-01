@@ -414,6 +414,10 @@
   }
 
   /* ---------- 순위 화면 ---------- */
+  function naverLinks(it) {
+    var where = it.dg && it.dg.indexOf('·') < 0 ? it.dg : (it.sg || it.sd || ''), nq = encodeURIComponent((it.name + ' ' + where).trim());
+    return { map: 'https://map.naver.com/p/search/' + nq, blog: 'https://search.naver.com/search.naver?where=blog&query=' + nq };
+  }
   function badgeTags(it) {
     var b = [];
     if (it.ms) b.push('미쉐린 ' + it.ms + '스타'); if (it.bib) b.push('빕 구르망'); if (it.a50) b.push('아시아 50 베스트 ' + it.a50 + '위');
@@ -504,12 +508,20 @@
     var links = [], q = encodeURIComponent(it.name + ' ' + (it.sg || it.sd));
     if (it.url) links.push(el('a', { class: 'btn pri', href: it.url, target: '_blank', rel: 'noopener', text: '카카오맵에서 보기' }));
     else links.push(el('a', { class: 'btn pri', href: 'https://map.kakao.com/?q=' + q, target: '_blank', rel: 'noopener', text: '카카오맵에서 찾기' }));
-    links.push(el('a', { class: 'btn', href: 'https://map.naver.com/p/search/' + q, target: '_blank', rel: 'noopener', text: '네이버 지도' }));
-    links.push(el('a', { class: 'btn', href: 'https://search.naver.com/search.naver?where=blog&query=' + encodeURIComponent((it.dg || it.sg || '') + ' ' + it.name), target: '_blank', rel: 'noopener', text: '블로그 후기' }));
     if (it.lat != null) links.push(el('a', { class: 'btn', href: 'https://map.kakao.com/link/to/' + encodeURIComponent(it.name) + ',' + it.lat + ',' + it.lon, target: '_blank', rel: 'noopener', text: '길찾기' }));
     sec('식당 정보', [dl, el('div', { class: 'row' }, links),
       el('p', { class: 'note', text: '영업 여부는 등록된 영업시간과 지금 시각을 비교한 것입니다. 임시 휴무나 재료 소진은 반영되지 않으니, 헛걸음이 걱정되면 카카오맵이나 전화로 확인하세요.' }),
       it.miss ? el('p', { class: 'note warn', text: '카카오맵에서 이 이름의 식당을 찾지 못했습니다. 이름이 바뀌었거나 문을 닫았을 수 있습니다.' }) : null]);
+
+    /* 네이버에서 직접 확인 */
+    var nl = naverLinks(it);
+    sec('네이버에서 직접 확인', [
+      el('div', { class: 'row' }, [
+        el('a', { class: 'btn nv grow', href: nl.map, target: '_blank', rel: 'noopener', text: '네이버 지도에서 평점·후기 보기' }),
+        el('a', { class: 'btn grow', href: nl.blog, target: '_blank', rel: 'noopener', text: '네이버 블로그 후기 보기' })
+      ]),
+      el('p', { class: 'note', text: '네이버 지도에서는 방문자 리뷰와 평점, 지금 영업 중인지, 메뉴와 가격을 바로 볼 수 있습니다. 네이버 앱이 깔려 있으면 앱으로 열릴 수 있습니다.' })
+    ]);
 
     /* 특징 */
     var tg = badgeTags(it).map(function (b) { return el('span', { class: 'tag b', text: b }); });
@@ -577,7 +589,7 @@
       redo();
     }
     var est = MJ.revAdjust(it.pf, store.w.revM), LINKS = {
-      g: 'https://www.google.com/maps/search/' + q, n: 'https://map.naver.com/p/search/' + q, k: it.url || 'https://map.kakao.com/?q=' + q,
+      g: 'https://www.google.com/maps/search/' + q, n: nl.map, k: it.url || 'https://map.kakao.com/?q=' + q,
       t: 'https://www.tripadvisor.co.kr/Search?q=' + encodeURIComponent(it.name), c: 'https://www.google.com/search?q=' + encodeURIComponent(it.name + ' 캐치테이블')
     };
     sec('리뷰 평점', [
@@ -631,7 +643,10 @@
       el('div', { text: [it.sc.total + '점', it.c, priceText(it)].join(' · ') }),
       el('div', null, [el('span', { class: 'pill st-' + it.st.code, text: it.st.text }), it.dist != null ? ' ' + distText(it.dist) : null]),
       it.best || it.menu ? el('div', { class: 'note', text: it.best ? '인기 메뉴 · ' + it.best : it.menu }) : null,
-      el('button', { type: 'button', class: 'btn sm pri', text: '상세 보기', onclick: function () { openSheet(it.key); } })
+      el('div', { class: 'row' }, [
+        el('button', { type: 'button', class: 'btn sm pri', text: '상세 보기', onclick: function () { openSheet(it.key); } }),
+        el('a', { class: 'btn sm nv', href: naverLinks(it).map, target: '_blank', rel: 'noopener', text: '네이버 평점·후기' })
+      ])
     ]);
   }
   function drawMap() {

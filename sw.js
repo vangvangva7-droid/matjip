@@ -1,6 +1,6 @@
 // 홈 화면 앱으로 설치할 수 있게 하고, 신호가 약할 때도 화면 틀이 열리게 합니다.
 // 앱 화면 파일과 지도 라이브러리만 보관합니다. 카카오맵 검색 결과와 지도 그림은 보관하지 않고 항상 새로 받습니다.
-const CACHE = 'matjip-shell-v7';
+const CACHE = 'matjip-shell-v8';
 const SHELL = ['./', 'index.html', 'app.js', 'core.js', 'data.js', 'regions.js', 'manifest.json', 'icon-192.png', 'icon-512.png'];
 self.addEventListener('install', (event) => {
   event.waitUntil(caches.open(CACHE).then((c) => c.addAll(SHELL)).catch(() => {}));

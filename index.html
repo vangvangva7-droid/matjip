@@ -139,6 +139,10 @@ a{color:var(--accent)}
   <header class="bar"><h1>우리 맛집 순위</h1><span class="stamp" id="stamp"></span></header>
 
   <main class="view" id="vList"><div class="pad">
+    <div class="panel" id="install" hidden>
+      <span>홈 화면에 아이콘을 만들어 앱처럼 쓸 수 있습니다.</span>
+      <div class="row"><button class="btn pri sm" id="btnInstall" type="button">홈 화면에 추가</button><button class="btn sm" id="btnInstallX" type="button">닫기</button></div>
+    </div>
     <section class="panel" aria-label="찾는 방법과 조건">
       <div class="seg" role="group" aria-label="찾는 방법">
         <button type="button" id="mRegion" aria-pressed="true">지역으로 찾기</button>
@@ -217,6 +221,11 @@ a{color:var(--accent)}
       <div class="row"><button type="button" class="btn pri" id="btnExport">내 자료 복사하기</button><span class="note" id="expMsg"></span></div>
       <textarea id="taData" rows="5" placeholder="받은 자료를 여기에 붙여 넣으세요" aria-label="자료 붙여 넣기"></textarea>
       <div class="row"><button type="button" class="btn" id="btnImport">붙여 넣은 자료 불러오기</button><span class="note" id="impMsg"></span></div>
+    </section>
+    <section class="panel">
+      <div class="sec"><h2>홈 화면에 앱으로 넣기</h2></div>
+      <p class="note" id="instState">아래 버튼을 누르면 설치 창이 뜨거나, 이 휴대폰에 맞는 방법을 알려 줍니다.</p>
+      <div class="row"><button class="btn pri" id="btnInstall2" type="button">홈 화면에 추가</button></div>
     </section>
     <section class="panel">
       <div class="sec"><h2>자료 안내</h2></div>

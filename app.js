@@ -620,6 +620,54 @@
     saveUi(); refreshLive();
   }
 
+  /* ---------- 홈 화면에 추가 (낚시 앱과 같은 방식) ---------- */
+  var INST_KEY = 'matjip.install', deferredInstall = null;
+  var standalone = (window.matchMedia && window.matchMedia('(display-mode: standalone)').matches) || window.navigator.standalone === true;
+  function installGuide() {
+    var ua = navigator.userAgent || '';
+    var ios = /iPhone|iPad|iPod/.test(ua) || (/Macintosh/.test(ua) && navigator.maxTouchPoints > 1);
+    if (/KAKAOTALK|NAVER\(inapp|DaumApps|Instagram|FBAN|FBAV|Line\/|BAND\//i.test(ua)) return { lead: '지금은 카카오톡·네이버 같은 앱 안의 화면이라 홈 화면에 추가할 수 없습니다. 인터넷 브라우저로 다시 열어 주세요.',
+      steps: [ios ? '화면 아래(또는 위)의 공유·메뉴 버튼을 누르고 “Safari로 열기”를 고릅니다.' : '화면 오른쪽 위 또는 아래의 메뉴(⋮)를 누르고 “다른 브라우저로 열기”(또는 “Chrome으로 열기”)를 고릅니다.',
+        '메뉴가 안 보이면 아래 “앱 주소 복사”를 눌러 ' + (ios ? 'Safari' : 'Chrome이나 삼성 인터넷') + ' 주소창에 붙여 넣습니다.', '새로 열린 화면에서 “홈 화면에 추가”를 다시 누릅니다.'] };
+    if (ios) return /CriOS|FxiOS|EdgiOS/.test(ua)
+      ? { lead: '아이폰에서는 브라우저의 공유 메뉴로 추가합니다.', steps: ['주소창 오른쪽의 공유 버튼(네모에서 화살표가 나오는 모양)을 누릅니다.', '목록을 아래로 내려 “홈 화면에 추가”를 누릅니다.', '오른쪽 위 “추가”를 누릅니다.'] }
+      : { lead: '아이폰 Safari에서는 공유 메뉴로 추가합니다.', steps: ['화면 아래 가운데의 공유 버튼(네모에서 화살표가 나오는 모양)을 누릅니다.', '목록을 아래로 내려 “홈 화면에 추가”를 누릅니다.', '오른쪽 위 “추가”를 누릅니다.'] };
+    if (/SamsungBrowser/.test(ua)) return { lead: '삼성 인터넷에서는 메뉴에서 추가합니다.', steps: ['화면 아래 오른쪽의 메뉴(≡)를 누릅니다.', '“현재 페이지 추가”를 누른 뒤 “홈 화면”을 고릅니다.', '“추가”를 누릅니다. 주소창 오른쪽에 내려받기 모양 아이콘이 보이면 그것을 눌러도 됩니다.'] };
+    if (/Android/.test(ua)) return { lead: 'Chrome에서는 메뉴에서 추가합니다.', steps: ['화면 오른쪽 위의 메뉴(⋮)를 누릅니다.', '“홈 화면에 추가” 또는 “앱 설치”를 누릅니다.', '“설치”(또는 “추가”)를 누릅니다.'] };
+    return { lead: '컴퓨터에서는 브라우저의 설치 기능을 씁니다.', steps: ['주소창 오른쪽 끝의 설치 아이콘(모니터에 화살표 모양)을 누릅니다.', '아이콘이 없으면 브라우저 메뉴(⋮)에서 “앱 설치” 또는 “바로가기 만들기”를 고릅니다.'] };
+  }
+  function openInstHelp() {
+    var g = installGuide(), body = $('shBody'), msg = el('span', { class: 'note', role: 'status' });
+    state.sel = null; $('shTitle').textContent = '홈 화면에 추가하는 방법'; body.textContent = '';
+    body.appendChild(el('section', { class: 'panel' }, [
+      el('p', { text: g.lead, style: 'margin:0' }),
+      el('ol', { style: 'margin:0;padding-left:22px;display:flex;flex-direction:column;gap:6px' }, g.steps.map(function (x) { return el('li', { text: x }); })),
+      el('div', { class: 'row' }, [el('button', { type: 'button', class: 'btn', text: '앱 주소 복사', onclick: function () {
+        var u = String(location.href).split('#')[0];
+        function fail() { msg.textContent = '복사하지 못했습니다. 주소: ' + u; }
+        if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(u).then(function () { msg.textContent = '주소를 복사했습니다.'; }, fail); else fail();
+      } }), msg])
+    ]));
+    $('sheet').hidden = false;
+  }
+  function doInstall() {
+    if (standalone) { $('instState').textContent = '이미 홈 화면 앱으로 열려 있습니다.'; return; }
+    if (!deferredInstall) { openInstHelp(); return; }
+    var ev = deferredInstall; deferredInstall = null;
+    try {
+      ev.prompt();
+      ev.userChoice.then(function (r) { if (r && r.outcome === 'accepted') { $('install').hidden = true; lsSet(INST_KEY, 'done'); } }, function () {});
+    } catch (e) { openInstHelp(); }
+  }
+  function initInstall() {
+    window.addEventListener('beforeinstallprompt', function (e) { e.preventDefault(); deferredInstall = e; });
+    window.addEventListener('appinstalled', function () { deferredInstall = null; $('install').hidden = true; lsSet(INST_KEY, 'done'); $('instState').textContent = '홈 화면에 추가했습니다. 이제 아이콘을 눌러 바로 열 수 있습니다.'; });
+    if (standalone) { $('instState').textContent = '이미 홈 화면 앱으로 열려 있습니다.'; $('btnInstall2').hidden = true; }
+    else if (!lsGet(INST_KEY)) $('install').hidden = false;
+    $('btnInstall').onclick = doInstall; $('btnInstall2').onclick = doInstall;
+    $('btnInstallX').onclick = function () { $('install').hidden = true; lsSet(INST_KEY, 'x'); };
+  }
+
   /* ---------- 점수 기준 화면 ---------- */
   function renderCrit() {
     var box = $('critList'); box.textContent = '';
@@ -723,6 +771,7 @@
     $('tList').onclick = function () { showTab('list'); }; $('tMap').onclick = function () { showTab('map'); };
     $('tCrit').onclick = function () { showTab('crit'); }; $('tData').onclick = function () { showTab('data'); };
     $('shClose').onclick = closeSheet;
+    initInstall();
     document.addEventListener('keydown', function (e) { if (e.key === 'Escape' && !$('sheet').hidden) closeSheet(); });
     $('btnCritReset').onclick = function () { store.w = Object.assign({}, W0); save(); renderCrit(); };
     $('btnCAdd').onclick = function () {

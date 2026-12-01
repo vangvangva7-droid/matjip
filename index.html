@@ -177,6 +177,7 @@ a{color:var(--accent)}
     </section>
 
     <div class="sum"><b id="sumTitle"></b><span id="sumCount"></span></div>
+    <div class="row"><span class="note" id="critNow"></span><button type="button" class="btn sm" id="btnToCrit" style="margin-left:auto">점수 기준 바꾸기</button></div>
     <div class="note" id="liveNote"></div>
     <ol class="list" id="list"></ol>
     <p class="note" id="dataNote"></p>
@@ -198,7 +199,12 @@ a{color:var(--accent)}
   <main class="view" id="vCrit" hidden><div class="pad">
     <section class="panel">
       <div class="sec"><h2>점수 기준과 가중치</h2>
-        <p class="note">식당마다 해당하는 기준의 점수를 모두 더해 총점을 내고, 총점이 높은 순서로 순위를 매깁니다. 숫자를 바꾸면 순위가 바로 다시 계산됩니다.</p></div>
+        <p class="note">식당마다 해당하는 기준의 점수를 모두 더해 총점을 내고, 총점이 높은 순서로 순위를 매깁니다. 기준은 이 기기에만 저장되므로 사람마다 다르게 둘 수 있습니다.</p></div>
+      <div class="sec"><h2>빠른 선택</h2>
+        <div class="chips" id="presets" role="group" aria-label="기준 빠른 선택"></div>
+        <p class="note" id="presetNow" style="margin:6px 0 0"></p></div>
+      <div class="sec"><h2>항목별 점수 (자유롭게 바꾸기)</h2>
+        <p class="note">내게 중요한 항목의 숫자를 올리면 됩니다. 예를 들어 가성비가 가장 중요하면 「가성비 좋음」에 100을 넣으세요. 0을 넣으면 그 항목은 순위에 넣지 않습니다.</p></div>
       <div class="crit" id="critList"></div>
       <div class="row"><button type="button" class="btn" id="btnCritReset">처음 값으로 되돌리기</button></div>
     </section>

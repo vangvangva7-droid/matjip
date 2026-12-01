@@ -41,13 +41,16 @@
 
   /* ---------- 기준(가중치) ---------- */
   var MJ = window.MJ, PF = MJ.PF;
-  var W0 = { value: 10, rev: 10, revM: 50, nb: 0, mine: 0, star3: 50, star2: 40, star1: 30, bib: 25, a50: 40, a100: 30, rb3: 30, rb2: 25, rb1: 20, bk: 20 };
+  var W0 = { value: 10, rev: 10, revM: 50, nrk: 8, nrec: 3, nb: 0, mine: 0, star3: 50, star2: 40, star1: 30, bib: 25, a50: 40, a100: 30, rb3: 30, rb2: 25, rb1: 20, bk: 20 };
   var CRIT = [
     { head: '가성비' },
     { k: 'value', name: '가성비 좋음', desc: '가성비가 좋다고 확인되거나 내가 표시한 곳' },
     { head: '리뷰 평점 (구글·네이버·카카오·트립어드바이저·캐치테이블)' },
     { k: 'rev', name: '보정 평점 1점마다', desc: '보정 평점에서 3.0을 뺀 값에 곱합니다. 기본 10이면 4.5점은 15점, 5.0점은 20점' },
     { k: 'revM', name: '신뢰 기준 리뷰 수', desc: '리뷰가 이보다 적으면 평점을 기준 평점 4.0 쪽으로 당깁니다. 리뷰 1천 건과 1만 건은 둘 다 충분해 평점으로만 비교됩니다' },
+    { head: '네이버 조사 (조사해 둔 동네의 식당만 해당)' },
+    { k: 'nrk', name: '네이버 리뷰 많은 순 1위', desc: '동네·요리별 지역 검색에서 리뷰가 많은 상위 5곳. 1위가 이 점수이고 한 순위 내려갈 때마다 5분의 1씩 줄어듦' },
+    { k: 'nrec', name: '최근 블로그 후기 꾸준함', desc: '최근 90일의 월평균 후기 수가 10배 늘 때마다 더하는 점수(월 9건이면 1배). 짧은 기간에 후기가 몰린 곳은 제외' },
     { k: 'nb', name: '네이버 블로그 후기 수', desc: '후기가 10배 늘 때마다 더하는 점수(10건이면 1배, 100건 2배, 1,000건 3배). 기본 0점: 광고성 글이 섞여 있어 참고로만 보여 줌' },
     { k: 'mine', name: '내가 준 별 5개 1건마다', desc: '기본 0점: 내 별점은 기록만 하고 순위에는 넣지 않음' },
     { head: '공신력 있는 맛 평가 (여러 개면 모두 더함)' },
@@ -62,10 +65,27 @@
     { k: 'rb1', name: '블루리본 1개', desc: '' },
     { k: 'bk', name: '백년가게', desc: '30년 넘은 가게 가운데 정부가 지정' }
   ];
+  /* 빠른 선택: 기본값에서 몇 항목만 바꾼 묶음. 고른 뒤에도 숫자를 하나씩 자유롭게 바꿀 수 있음 */
+  var AUTH = ['star3', 'star2', 'star1', 'bib', 'a50', 'a100', 'rb3', 'rb2', 'rb1', 'bk'];
+  var PRESETS = [
+    { id: 'base', name: '기본(균형)', set: {} },
+    { id: 'value', name: '가성비 중시', set: { value: 40 } },
+    { id: 'auth', name: '공신력 중시', mul: 2, keys: AUTH },
+    { id: 'rating', name: '평점 중시', set: { rev: 30 } },
+    { id: 'trend', name: '요즘 인기 중시', set: { nrk: 20, nrec: 10 } }
+  ];
+  function presetName() { var p = PRESETS.filter(function (x) { return x.id === store.preset; })[0]; return p ? p.name : '직접 조정'; }
+  function applyPreset(p) {
+    var w = Object.assign({}, W0), k;
+    for (k in p.set || {}) w[k] = p.set[k];
+    (p.keys || []).forEach(function (key) { w[key] = W0[key] * p.mul; });
+    store.w = w; store.preset = p.id; save();
+  }
   var store = lsGet('matjip.v1') || {};
   store.w = Object.assign({}, W0, store.w || {});
   store.custom = store.custom || [];
   store.my = store.my || {};
+  if (!store.preset) store.preset = Object.keys(W0).every(function (k) { return store.w[k] === W0[k]; }) ? 'base' : 'custom';
   function save() { lsSet('matjip.v1', store); }
 
   function score(it) {
@@ -74,6 +94,9 @@
     if (it.value) add('가성비 좋음', w.value);
     var e = MJ.revAdjust(it.pf, w.revM);
     if (e) add('리뷰 보정 평점 ' + e.adj.toFixed(2) + '점 (' + e.txt + ')', MJ.revPoints(e.adj, w.rev));
+    var nv = it.nv;
+    if (nv && nv.rk >= 1 && nv.rk <= 5) add('네이버 「' + nv.rq + '」 리뷰 많은 순 ' + nv.rk + '위', w.nrk * (6 - nv.rk) / 5);
+    if (nv && nv.pm > 0 && !nv.burst) add('최근 블로그 후기 월 약 ' + nv.pm + '건', w.nrec * Math.log(1 + nv.pm) / Math.LN10);
     if (it.nb > 0 && w.nb) add('네이버 블로그 후기 약 ' + it.nb + '건', Math.log(it.nb) / Math.LN10 * w.nb);
     var n5 = (it.reviews || []).filter(function (r) { return r.s === 5; }).length;
     if (n5) add('내가 준 별 5개 ' + n5 + '건', n5 * w.mine);
@@ -247,7 +270,7 @@
     it.value = my.value != null ? my.value : !!(cur && cur.v);
     it.ms = cur && cur.ms || 0; it.bib = !!(cur && cur.bib); it.rb = cur && cur.rb || 0; it.bk = !!(cur && cur.bk);
     it.pf = Object.assign({}, cur && cur.pf, my.pf); it.reviews = my.rv || []; it.cf = my.cf || {};
-    it.a50 = cur && cur.a50 || 0; it.nb = cur && cur.nb || 0;
+    it.a50 = cur && cur.a50 || 0; it.nb = cur && cur.nb || 0; it.nv = cur && cur.nv || null;
     it.tags = (cur ? cur.t || [] : []).concat(my.tags || []);
     it.hours = my.h || (cur && cur.h) || null;
     it.lat = lv ? parseFloat(lv.y) : null; it.lon = lv ? parseFloat(lv.x) : null;
@@ -381,6 +404,7 @@
   function badgeTags(it) {
     var b = [];
     if (it.ms) b.push('미쉐린 ' + it.ms + '스타'); if (it.bib) b.push('빕 구르망'); if (it.a50) b.push('아시아 50 베스트 ' + it.a50 + '위');
+    if (it.nv && it.nv.rk) b.push('네이버 리뷰 많은 순 ' + it.nv.rk + '위');
     if (it.rb) b.push('블루리본 ' + it.rb + '개'); if (it.bk) b.push('백년가게');
     return b;
   }
@@ -421,6 +445,7 @@
         tags.length ? el('span', { class: 'tags' }, tags) : null
       ])]));
     });
+    $('critNow').textContent = '점수 기준: ' + presetName();
     $('dataNote').textContent = '점수가 0점인 곳은 아직 평가 자료가 없는 식당입니다. 눌러서 별점·가성비·가격을 넣으면 순위에 들어갑니다.';
     var t = kstNow(); $('stamp').textContent = DAYS[t.d] + ' ' + hm(t.m) + ' 기준';
     if (state.tab === 'map') drawMap();
@@ -457,6 +482,7 @@
     if (it.menu) kv(it.cur ? '대표 메뉴' : '분류', it.menu);
     kv('가격', it.pn || (it.price != null ? '1인 ' + won(it.price) + '~' : it.cap ? '1인 ' + won(it.cap) + ' 이하' : '등록된 가격이 없습니다'));
     if (it.nb) kv('네이버 블로그', '후기 약 ' + it.nb.toLocaleString('ko-KR') + '건 (' + (window.DATA_ASOF || '') + ' 검색 기준, 광고성 글 포함)');
+    if (it.nv) kv('네이버 조사', [it.nv.rk ? '「' + it.nv.rq + '」 리뷰 많은 순 ' + it.nv.rk + '위' : '', it.nv.pm && !it.nv.burst ? '최근 블로그 후기 월 약 ' + it.nv.pm + '건' : '', it.nv.memo || ''].filter(Boolean).join(' · ') + ' (' + (window.DATA_ASOF || '') + ' 기준)');
     kv('주소', it.addr);
     kv('전화', it.phone);
     if (it.dist != null) kv('거리', (state.org && state.org.map ? '지도에서 고른 자리에서 ' : '내 위치에서 ') + distText(it.dist));
@@ -675,11 +701,16 @@
 
   /* ---------- 점수 기준 화면 ---------- */
   function renderCrit() {
+    var pz = $('presets'); pz.textContent = '';
+    PRESETS.forEach(function (p) {
+      pz.appendChild(el('button', { type: 'button', class: 'chip', 'aria-pressed': String(store.preset === p.id), text: p.name, onclick: function () { applyPreset(p); renderCrit(); } }));
+    });
+    $('presetNow').textContent = '지금 기준: ' + presetName();
     var box = $('critList'); box.textContent = '';
     CRIT.forEach(function (c) {
       if (c.head) { box.appendChild(el('h3', { class: 'chead', text: c.head })); return; }
       var id = 'w_' + c.k, inp = el('input', { type: 'number', id: id, step: '0.05', inputmode: 'decimal', value: store.w[c.k] });
-      inp.addEventListener('change', function () { var v = Number(inp.value); store.w[c.k] = isFinite(v) ? v : W0[c.k]; inp.value = store.w[c.k]; save(); });
+      inp.addEventListener('change', function () { var v = Number(inp.value); store.w[c.k] = inp.value !== '' && isFinite(v) ? v : W0[c.k]; inp.value = store.w[c.k]; store.preset = 'custom'; save(); renderCrit(); });
       box.appendChild(el('label', { for: id }, [c.name, c.desc ? el('small', { text: c.desc }) : null]));
       box.appendChild(inp);
     });
@@ -778,7 +809,8 @@
     $('shClose').onclick = closeSheet;
     initInstall();
     document.addEventListener('keydown', function (e) { if (e.key === 'Escape' && !$('sheet').hidden) closeSheet(); });
-    $('btnCritReset').onclick = function () { store.w = Object.assign({}, W0); save(); renderCrit(); };
+    $('btnCritReset').onclick = function () { applyPreset(PRESETS[0]); renderCrit(); };
+    $('btnToCrit').onclick = function () { showTab('crit'); };
     $('btnCAdd').onclick = function () {
       var n = $('inCName').value.trim(); if (!n) { $('inCName').focus(); return; }
       store.custom.push({ id: 'c' + Date.now().toString(36), name: n, pts: Number($('inCPts').value) || 0 }); $('inCName').value = ''; save(); renderCrit();
@@ -792,6 +824,7 @@
       var msg = $('impMsg'), d;
       try { d = JSON.parse($('taData').value); } catch (e) { d = null; }
       if (!d || d.app !== 'matjip' || typeof d.my !== 'object') { msg.textContent = '이 앱에서 복사한 자료가 아닙니다. 처음부터 끝까지 붙여 넣었는지 확인해 주세요.'; return; }
+      if (d.w) store.preset = 'custom';
       if (d.w) CRIT.forEach(function (c) { if (c.k && d.w[c.k] != null && isFinite(Number(d.w[c.k]))) store.w[c.k] = Number(d.w[c.k]); });
       (d.custom || []).forEach(function (c) { if (c && c.id && c.name && !store.custom.some(function (x) { return x.id === c.id; })) store.custom.push({ id: String(c.id), name: String(c.name).slice(0, 20), pts: Number(c.pts) || 0 }); });
       var n = 0;

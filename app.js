@@ -223,11 +223,11 @@
     mode: ui.mode === 'near' ? 'near' : 'region',
     sd: REGIONS[ui.sd] ? ui.sd : '경기', sg: ui.sg != null ? ui.sg : '안양시', dg: ui.dg != null ? ui.dg : '평촌',
     cuisine: CUISINES.indexOf(ui.cuisine) >= 0 ? ui.cuisine : '전체',
-    cap: ui.cap || 0, capUnk: !!ui.capUnk, openOnly: false, parkOnly: false, radius: ui.radius || 1000, sort: ui.sort === 'dist' ? 'dist' : 'score',
+    cap: ui.cap || 0, capStrict: !!ui.capStrict, openOnly: false, parkOnly: false, radius: ui.radius || 1000, sort: ui.sort === 'dist' ? 'dist' : 'score',
     me: null, org: null, myReg: null, locMsg: '', locWarn: false, live: [], liveBusy: false, liveMsg: '', tab: 'list', sel: null
   };
   if (state.sg && (REGIONS[state.sd] || []).indexOf(state.sg) < 0) state.sg = '';
-  function saveUi() { lsSet('matjip.ui', { mode: state.mode, sd: state.sd, sg: state.sg, dg: state.dg, cuisine: state.cuisine, cap: state.cap === -1 ? capNow() : state.cap, capUnk: state.capUnk, radius: state.radius, sort: state.sort }); }
+  function saveUi() { lsSet('matjip.ui', { mode: state.mode, sd: state.sd, sg: state.sg, dg: state.dg, cuisine: state.cuisine, cap: state.cap === -1 ? capNow() : state.cap, capStrict: state.capStrict, radius: state.radius, sort: state.sort }); }
   var curLive = {}, curMiss = {}, kPos = {}, items = [], shown = [];
 
   /* ---------- 기본 자료와 카카오 결과 맞추기 ---------- */
@@ -277,6 +277,7 @@
     it.value = my.value != null ? my.value : !!(cur && cur.v);
     it.ms = cur && cur.ms || 0; it.bib = !!(cur && cur.bib); it.rb = cur && cur.rb || 0; it.bk = !!(cur && cur.bk);
     it.pf = Object.assign({}, cur && cur.pf, my.pf); it.reviews = my.rv || []; it.cf = my.cf || {};
+    it.hi = !!(cur && cur.hi);
     it.a50 = cur && cur.a50 || 0; it.nb = cur && cur.nb || 0; it.nv = cur && cur.nv || null;
     it.tags = (cur ? cur.t || [] : []).concat(my.tags || []);
     it.hours = my.h || (cur && cur.h) || null;
@@ -309,9 +310,14 @@
     return items.filter(function (it) {
       if (state.mode === 'near' && (it.dist == null || it.dist > state.radius)) return false;
       if (state.cuisine !== '전체' && it.c !== state.cuisine) return false;
+      it.priceUnknown = false;
       if (cap > 0) {
         if (it.price != null) { if (it.price > cap) return false; }
-        else if (!(it.cap && it.cap <= cap) && !state.capUnk) return false;
+        else if (!(it.cap && it.cap <= cap)) {
+          if (state.capStrict) return false;            /* 가격이 확인된 곳만 보기 */
+          if (it.hi && cap < 100000) return false;      /* 코스 위주의 고가 식당은 낮은 상한에서 제외 */
+          it.priceUnknown = true;
+        }
       }
       it.st = openStatus(it.hours, t);
       if (state.openOnly && it.st.code !== 'open') return false;
@@ -428,7 +434,7 @@
   function priceText(it) {
     if (it.price != null) return '1인 ' + won(it.price) + '~';
     if (it.cap) return '1인 ' + won(it.cap) + ' 이하';
-    return '가격 미등록';
+    return it.hi ? '코스 위주 고가' : '가격 미확인';
   }
   function render() {
     build(); shown = filtered();
@@ -439,7 +445,7 @@
     $('liveNote').hidden = !$('liveNote').textContent;
     var ul = $('list'); ul.textContent = '';
     if (!shown.length) {
-      var msg = state.mode === 'near' && !state.org ? '「내 위치 잡기」를 누르면 반경 안의 식당을 점수 순으로 보여 줍니다.' : state.liveBusy ? '불러오는 중입니다…' : '조건에 맞는 식당이 없습니다. 금액 상한이나 요리 종류를 넓혀 보세요.';
+      var msg = state.mode === 'near' && !state.org ? '「내 위치 잡기」를 누르면 반경 안의 식당을 점수 순으로 보여 줍니다.' : state.liveBusy ? '불러오는 중입니다…' : (cap > 0 && state.capStrict ? '가격이 확인된 식당 가운데 조건에 맞는 곳이 없습니다. 「가격이 확인된 곳만」을 끄면 가격을 모르는 식당도 함께 나옵니다.' : '조건에 맞는 식당이 없습니다. 금액 상한이나 요리 종류를 넓혀 보세요.');
       var kids = [el('span', { text: msg })];
       if (state.mode === 'region') kids.push(el('a', { class: 'btn sm', href: 'https://map.naver.com/p/search/' + encodeURIComponent([state.sg, state.dg, state.cuisine === '전체' ? '' : state.cuisine, '맛집'].filter(Boolean).join(' ')), target: '_blank', rel: 'noopener', text: '네이버 지도에서 찾아보기' }));
       ul.appendChild(el('li', { class: 'empty' }, kids));
@@ -463,6 +469,11 @@
         tags.length ? el('span', { class: 'tags' }, tags) : null
       ])]));
     });
+    var unk = cap > 0 ? shown.filter(function (it) { return it.priceUnknown; }).length : 0;
+    $('capNote').hidden = !(cap > 0);
+    $('capNote').textContent = cap > 0 ? (state.capStrict
+      ? '가격이 확인된 곳 가운데 1인 ' + won(cap) + ' 이하만 보여 줍니다. 가격 자료는 조사해 둔 식당에만 있어서, 다른 지역은 비어 보일 수 있습니다.'
+      : '가격이 확인돼 조건에 맞는 ' + (shown.length - unk) + '곳과, 가격을 아직 모르는 ' + unk + '곳을 함께 보여 줍니다. 가격을 모르는 곳은 식당을 눌러 네이버 지도에서 확인하거나 직접 넣을 수 있습니다.') : '';
     $('critNow').textContent = '점수 기준: ' + presetName();
     $('dataNote').textContent = '조사해 둔 자료가 없는 지역은 카카오맵 검색 순서와 공신력 있는 평가만으로 순위가 매겨집니다. 식당을 눌러 평점·가성비·가격·주차를 넣으면 순위에 반영됩니다.';
     var t = kstNow(); $('stamp').textContent = DAYS[t.d] + ' ' + hm(t.m) + ' 기준';
@@ -809,7 +820,7 @@
     sd.value = state.sd; fillSg(); $('inDg').value = state.dg; $('selRad').value = String(state.radius);
     var known = [0, 7000, 8000, 10000, 15000, 20000, 30000, 50000, 100000].indexOf(state.cap) >= 0;
     $('selCap').value = known ? String(state.cap) : '-1'; if (!known) { $('inCap').value = state.cap; state.cap = -1; }
-    $('capWrap').hidden = state.cap !== -1; $('capUnkWrap').hidden = !capNow(); $('chkCapUnk').checked = state.capUnk;
+    $('capWrap').hidden = state.cap !== -1; $('capStrictWrap').hidden = !capNow(); $('chkCapStrict').checked = state.capStrict;
     var cz = $('cuisines');
     CUISINES.forEach(function (c) {
       cz.appendChild(el('button', { type: 'button', class: 'chip', 'aria-pressed': String(c === state.cuisine), text: c, onclick: function () { setCuisine(c); } }));
@@ -830,9 +841,9 @@
       setOrigin({ lat: c.lat, lon: c.lng, map: true });
     };
     $('btnToMap').onclick = function () { showTab('map'); };
-    $('selCap').addEventListener('change', function () { state.cap = Number($('selCap').value); $('capWrap').hidden = state.cap !== -1; $('capUnkWrap').hidden = !capNow(); saveUi(); render(); });
-    $('inCap').addEventListener('input', function () { $('capUnkWrap').hidden = !capNow(); saveUi(); render(); });
-    $('chkCapUnk').addEventListener('change', function () { state.capUnk = $('chkCapUnk').checked; saveUi(); render(); });
+    $('selCap').addEventListener('change', function () { state.cap = Number($('selCap').value); $('capWrap').hidden = state.cap !== -1; $('capStrictWrap').hidden = !capNow(); saveUi(); render(); });
+    $('inCap').addEventListener('input', function () { $('capStrictWrap').hidden = !capNow(); saveUi(); render(); });
+    $('chkCapStrict').addEventListener('change', function () { state.capStrict = $('chkCapStrict').checked; saveUi(); render(); });
     $('chkOpen').addEventListener('change', function () { state.openOnly = $('chkOpen').checked; render(); });
     $('chkPark').addEventListener('change', function () { state.parkOnly = $('chkPark').checked; render(); });
     $('selSort').value = state.sort;

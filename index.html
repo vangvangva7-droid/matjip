@@ -177,13 +177,14 @@ a{color:var(--accent)}
       <div class="row">
         <label class="check"><input type="checkbox" id="chkOpen">지금 영업 중만</label>
         <label class="check"><input type="checkbox" id="chkPark">주차 가능만</label>
-        <label class="check" id="capUnkWrap" hidden><input type="checkbox" id="chkCapUnk">가격 모르는 곳도 포함</label>
+        <label class="check" id="capStrictWrap" hidden><input type="checkbox" id="chkCapStrict">가격이 확인된 곳만</label>
         <button type="button" class="btn sm" id="btnToMap" style="margin-left:auto">지도로 보기</button>
       </div>
     </section>
 
     <div class="sum"><b id="sumTitle"></b><span id="sumCount"></span></div>
     <div class="row"><span class="note" id="critNow"></span><button type="button" class="btn sm" id="btnToCrit" style="margin-left:auto">점수 기준 바꾸기</button></div>
+    <div class="note" id="capNote" hidden></div>
     <div class="note" id="liveNote"></div>
     <ol class="list" id="list"></ol>
     <p class="note" id="dataNote"></p>

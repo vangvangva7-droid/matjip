@@ -1,7 +1,7 @@
 /* 함께 보는 맛집 기초 자료.
    - 여기 적힌 내용은 모두 출처가 있는 것만 넣었습니다(미쉐린 가이드 2026, 백년가게, 식당 소개·후기).
    - n 이름, sd 시·도, sg 시·군·구(sga 예전 이름), dg 동네, c 요리 종류, menu 대표 메뉴, best 인기 메뉴(출처에 주문 순위·인기 메뉴로 나온 경우만)와 bestNote, a50 아시아 50 베스트 순위, nb 네이버 블로그 후기 수(검색 총건수, 광고성 글 포함), nv 네이버 조사값 {rk 지역 검색 리뷰 많은 순 순위(1~5), rq 그 검색어, pm 최근 90일 블로그 후기 월평균, burst 짧은 기간 급증(점수 제외), memo},
-     p 1인 대표 금액(원, 모르면 없음), pn 가격 설명, cap 1인 금액 상한(빕 구르망 기준 등),
+     p 1인 대표 금액(원, 모르면 없음), pn 가격 설명, cap 1인 금액 상한(빕 구르망 기준 등), hi 코스 위주의 고가 식당(금액 상한 10만 원 미만에서는 제외),
      v 가성비 좋음, ms 미쉐린 스타 수, bib 빕 구르망, rb 블루리본 수, bk 백년가게,
      park 주차('y' 가능, 'n' 불가, 없으면 확인 안 됨)와 parkNote, t 특징, h 영업시간 {def:"11:00-21:00", days:{0:"…"}, br:"15:00-17:00", brDays:{요일:"…"}, off:[0=일…6=토], note},
      addr 주소 일부(같은 이름 구분용), src 출처 [이름, 주소]. */
@@ -137,7 +137,7 @@
 
   /* ── 미쉐린 스타 2026 전체(서울 42곳·부산 4곳) + 아시아 50 베스트 레스토랑 2026(a50: 순위) + 블루리본 3개(서울의 맛집 2026) ── */
   function star(n, sg, c, menu, ms, x) {
-    var o = { id: 'star-' + n.replace(/\s/g, ''), n: n, sd: '서울', sg: sg, dg: '', c: c, menu: menu, ms: ms, pn: '코스 요리 위주의 고가 식당', t: [], src: [SRC.star] };
+    var o = { id: 'star-' + n.replace(/\s/g, ''), n: n, sd: '서울', sg: sg, dg: '', c: c, menu: menu, ms: ms, hi: true, pn: '코스 요리 위주의 고가 식당', t: [], src: [SRC.star] };
     if (x) for (var k in x) o[k] = x[k];
     if (o.a50) o.src = o.src.concat([o.a50 <= 50 ? SRC.a50 : SRC.a100]);
     if (o.rb) o.src = o.src.concat([SRC.rb]);
@@ -185,10 +185,10 @@
   star('이타닉 가든', '강남구', '한식', '코리안 컨템퍼러리 코스', 1, { a50: 26, t: ['손종원 셰프'] });
   star('익스퀴진', '강남구', '양식', '컨템퍼러리 코스', 1);
   star('제로 콤플렉스', '중구', '양식', '이노베이티브 코스', 1, { key: '제로콤플렉스' });
-  add({ id: 'a50-bium', n: '비움', sd: '서울', sg: '', dg: '', c: '한식', menu: '코스 요리', a50: 43, pn: '코스 요리 위주의 고가 식당', t: ['김대천 셰프', '2026 아시아 50 베스트 첫 진입'], src: [SRC.a50] });
-  add({ id: 'a50-bornbred', n: '본앤브레드', sd: '서울', sg: '성동구', dg: '', c: '한식', menu: '한우 코스', a50: 56, pn: '코스 요리 위주의 고가 식당', t: [], src: [SRC.a100] });
+  add({ id: 'a50-bium', n: '비움', sd: '서울', sg: '', dg: '', c: '한식', menu: '코스 요리', a50: 43, hi: true, pn: '코스 요리 위주의 고가 식당', t: ['김대천 셰프', '2026 아시아 50 베스트 첫 진입'], src: [SRC.a50] });
+  add({ id: 'a50-bornbred', n: '본앤브레드', sd: '서울', sg: '성동구', dg: '', c: '한식', menu: '한우 코스', a50: 56, hi: true, pn: '코스 요리 위주의 고가 식당', t: [], src: [SRC.a100] });
   function bstar(n, c, menu, x) {
-    var o = { id: 'star-' + n, n: n, sd: '부산', sg: '', dg: '', c: c, menu: menu, ms: 1, pn: '코스 요리 위주의 고가 식당', t: [], src: [SRC.star] };
+    var o = { id: 'star-' + n, n: n, sd: '부산', sg: '', dg: '', c: c, menu: menu, ms: 1, hi: true, pn: '코스 요리 위주의 고가 식당', t: [], src: [SRC.star] };
     if (x) for (var k in x) o[k] = x[k];
     add(o);
   }

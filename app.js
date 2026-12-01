@@ -305,8 +305,10 @@
   }
   function byDist() { return state.sort === 'dist' && !!state.org; }
   function capNow() { return state.cap === -1 ? (parseInt($('inCap').value, 10) || 0) : state.cap; }
+  var hiCut = 0;   /* 금액 상한 때문에 빠진 코스 위주 고가 식당 수 */
   function filtered() {
     var cap = capNow(), t = kstNow();
+    hiCut = 0;
     return items.filter(function (it) {
       if (state.mode === 'near' && (it.dist == null || it.dist > state.radius)) return false;
       if (state.cuisine !== '전체' && it.c !== state.cuisine) return false;
@@ -315,7 +317,10 @@
         if (it.price != null) { if (it.price > cap) return false; }
         else if (!(it.cap && it.cap <= cap)) {
           if (state.capStrict) return false;            /* 가격이 확인된 곳만 보기 */
-          if (it.hi && cap < 100000) return false;      /* 코스 위주의 고가 식당은 낮은 상한에서 제외 */
+          if (it.hi && cap <= 100000) {                 /* 코스 위주의 고가 식당은 10만 원 이하 상한에서 제외 */
+            if (!(state.mode === 'near' && (it.dist == null || it.dist > state.radius))) hiCut++;
+            return false;
+          }
           it.priceUnknown = true;
         }
       }
@@ -469,11 +474,12 @@
         tags.length ? el('span', { class: 'tags' }, tags) : null
       ])]));
     });
+    var cutNow = hiCut;
     var unk = cap > 0 ? shown.filter(function (it) { return it.priceUnknown; }).length : 0;
     $('capNote').hidden = !(cap > 0);
     $('capNote').textContent = cap > 0 ? (state.capStrict
       ? '가격이 확인된 곳 가운데 1인 ' + won(cap) + ' 이하만 보여 줍니다. 가격 자료는 조사해 둔 식당에만 있어서, 다른 지역은 비어 보일 수 있습니다.'
-      : '가격이 확인돼 조건에 맞는 ' + (shown.length - unk) + '곳과, 가격을 아직 모르는 ' + unk + '곳을 함께 보여 줍니다. 가격을 모르는 곳은 식당을 눌러 네이버 지도에서 확인하거나 직접 넣을 수 있습니다.') : '';
+      : '가격이 확인돼 조건에 맞는 ' + (shown.length - unk) + '곳과, 가격을 아직 모르는 ' + unk + '곳을 함께 보여 줍니다. 가격을 모르는 곳은 식당을 눌러 네이버 지도에서 확인하거나 직접 넣을 수 있습니다.' + (cutNow ? ' 코스 요리 위주의 고가 식당 ' + cutNow + '곳은 뺐습니다.' : '')) : '';
     $('critNow').textContent = '점수 기준: ' + presetName();
     $('dataNote').textContent = '조사해 둔 자료가 없는 지역은 카카오맵 검색 순서와 공신력 있는 평가만으로 순위가 매겨집니다. 식당을 눌러 평점·가성비·가격·주차를 넣으면 순위에 반영됩니다.';
     var t = kstNow(); $('stamp').textContent = DAYS[t.d] + ' ' + hm(t.m) + ' 기준';

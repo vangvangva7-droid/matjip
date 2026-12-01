@@ -203,7 +203,7 @@
   }
 
   /* ---------- 상태 ---------- */
-  var PLACES = window.PLACES || [], REGIONS = window.REGIONS || {};
+  var PLACES = window.PLACES || [], REGIONS = window.REGIONS || {}, PRICES = window.PRICES || {};
   var CUISINES = ['전체', '한식', '중식', '일식', '양식', '아시안', '분식', '카페·디저트', '기타'];
   var QUERIES = {
     '전체': [{ kw: '맛집', g: 'FD6' }], '한식': [{ kw: '한식', g: 'FD6' }], '중식': [{ kw: '중식', g: 'FD6' }, { kw: '중국집', g: 'FD6' }],
@@ -272,10 +272,11 @@
     it.sd = cur ? cur.sd : lv ? sidoOf(lv.address_name || lv.road_address_name) : meta.sd || '';
     it.sg = cur ? cur.sg : lv ? (it.sd === '세종' ? '세종시' : String(lv.address_name || lv.road_address_name || '').split(' ')[1] || '') : meta.sg || '';
     it.dg = cur ? cur.dg : lv ? String(lv.address_name || '').split(' ').slice(2, 4).filter(function (s) { return /[동읍면가리]$/.test(s); })[0] || '' : meta.dg || '';
-    it.price = my.price != null ? my.price : cur && cur.p != null ? cur.p : null;
+    var px = lv && PRICES[lv.id] || null;   /* 가격만 조사해 둔 식당(카카오맵 장소 번호로 맞춤) */
+    it.price = my.price != null ? my.price : cur && cur.p != null ? cur.p : px ? px.p : null;
     it.cap = cur && cur.cap || null;
-    it.pn = cur && cur.pn || '';
-    it.menu = cur && cur.menu || (lv ? String(lv.category_name || '').split('>').pop().trim() : '');
+    it.pn = cur && cur.pn || (px ? px.pn + ' — 카카오맵 등록 메뉴, ' + px.at + ' 확인' : '');
+    it.menu = cur && cur.menu || (px && px.menu) || (lv ? String(lv.category_name || '').split('>').pop().trim() : '');
     it.park = my.park || (cur && cur.park) || ''; it.parkNote = my.park ? '내가 넣음' : (cur && cur.parkNote) || '';
     it.best = my.best || (cur && cur.best) || ''; it.bestNote = my.best ? '내가 넣음' : (cur && cur.bestNote) || '';
     it.value = my.value != null ? my.value : !!(cur && cur.v);

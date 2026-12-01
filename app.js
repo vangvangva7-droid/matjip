@@ -706,6 +706,10 @@
       setOrigin({ lat: c.lat, lon: c.lng, map: true });
     };
     $('btnToMap').onclick = function () { showTab('map'); };
+    $('selCap').addEventListener('change', function () { state.cap = Number($('selCap').value); $('capWrap').hidden = state.cap !== -1; $('capUnkWrap').hidden = !capNow(); saveUi(); render(); });
+    $('inCap').addEventListener('input', function () { $('capUnkWrap').hidden = !capNow(); saveUi(); render(); });
+    $('chkCapUnk').addEventListener('change', function () { state.capUnk = $('chkCapUnk').checked; saveUi(); render(); });
+    $('chkOpen').addEventListener('change', function () { state.openOnly = $('chkOpen').checked; render(); });
     $('mRegion').onclick = function () { setMode('region'); };
     $('mNear').onclick = function () { setMode('near'); };
     $('btnGps').onclick = gpsFix;

@@ -41,13 +41,14 @@
 
   /* ---------- 기준(가중치) ---------- */
   var MJ = window.MJ, PF = MJ.PF;
-  var W0 = { value: 10, rev: 10, revM: 50, mine: 0, star3: 50, star2: 40, star1: 30, bib: 25, a50: 40, a100: 30, rb3: 30, rb2: 25, rb1: 20, bk: 20 };
+  var W0 = { value: 10, rev: 10, revM: 50, nb: 0, mine: 0, star3: 50, star2: 40, star1: 30, bib: 25, a50: 40, a100: 30, rb3: 30, rb2: 25, rb1: 20, bk: 20 };
   var CRIT = [
     { head: '가성비' },
     { k: 'value', name: '가성비 좋음', desc: '가성비가 좋다고 확인되거나 내가 표시한 곳' },
     { head: '리뷰 평점 (구글·네이버·카카오·트립어드바이저·캐치테이블)' },
     { k: 'rev', name: '보정 평점 1점마다', desc: '보정 평점에서 3.0을 뺀 값에 곱합니다. 기본 10이면 4.5점은 15점, 5.0점은 20점' },
     { k: 'revM', name: '신뢰 기준 리뷰 수', desc: '리뷰가 이보다 적으면 평점을 기준 평점 4.0 쪽으로 당깁니다. 리뷰 1천 건과 1만 건은 둘 다 충분해 평점으로만 비교됩니다' },
+    { k: 'nb', name: '네이버 블로그 후기 수', desc: '후기가 10배 늘 때마다 더하는 점수(10건이면 1배, 100건 2배, 1,000건 3배). 기본 0점: 광고성 글이 섞여 있어 참고로만 보여 줌' },
     { k: 'mine', name: '내가 준 별 5개 1건마다', desc: '기본 0점: 내 별점은 기록만 하고 순위에는 넣지 않음' },
     { head: '공신력 있는 맛 평가 (여러 개면 모두 더함)' },
     { k: 'star3', name: '미쉐린 3스타', desc: '' },
@@ -73,6 +74,7 @@
     if (it.value) add('가성비 좋음', w.value);
     var e = MJ.revAdjust(it.pf, w.revM);
     if (e) add('리뷰 보정 평점 ' + e.adj.toFixed(2) + '점 (' + e.txt + ')', MJ.revPoints(e.adj, w.rev));
+    if (it.nb > 0 && w.nb) add('네이버 블로그 후기 약 ' + it.nb + '건', Math.log(it.nb) / Math.LN10 * w.nb);
     var n5 = (it.reviews || []).filter(function (r) { return r.s === 5; }).length;
     if (n5) add('내가 준 별 5개 ' + n5 + '건', n5 * w.mine);
     if (it.ms) add('미쉐린 ' + it.ms + '스타', w['star' + Math.min(3, it.ms)]);
@@ -100,7 +102,7 @@
   }
   function hm(min) { min = ((min % 1440) + 1440) % 1440; return ('0' + Math.floor(min / 60)).slice(-2) + ':' + ('0' + min % 60).slice(-2); }
   function openStatus(h, t) {
-    if (!h || (!h.def && !h.days)) return { code: 'unknown', text: '영업시간 미등록' };
+    if (!h || (!h.def && !h.days)) return h && h.off && h.off.indexOf(t.d) >= 0 ? { code: 'off', text: '오늘 휴무' } : { code: 'unknown', text: '영업시간 미등록' };
     function dayStr(d) { if (h.off && h.off.indexOf(d) >= 0) return null; if (h.days && h.days[d] !== undefined) return h.days[d]; return h.def || null; }
     var ys = dayStr((t.d + 6) % 7), s = ys && span(ys);
     if (s && s[1] > 1440 && t.m < s[1] - 1440) return { code: 'open', text: '영업 중 · ' + hm(s[1]) + '까지' };
@@ -108,19 +110,20 @@
     if (!s) return { code: 'off', text: '오늘 휴무' };
     if (t.m < s[0]) return { code: 'before', text: '영업 전 · ' + hm(s[0]) + ' 열림' };
     if (t.m >= s[1]) return { code: 'closed', text: '영업 종료' };
-    var b = h.br && span(h.br);
+    var b = span(h.brDays && h.brDays[t.d] !== undefined ? h.brDays[t.d] : h.br);
     if (b && t.m >= b[0] && t.m < b[1]) return { code: 'break', text: '브레이크타임 · ' + hm(b[1]) + '까지' };
     return { code: 'open', text: '영업 중 · ' + hm(s[1]) + '까지' };
   }
   function hoursText(h) {
-    if (!h || (!h.def && !h.days)) return '등록된 영업시간이 없습니다';
+    if (!h) return '등록된 영업시간이 없습니다';
     var out = [];
     if (h.def) out.push('매일 ' + h.def.replace('-', '~'));
     if (h.days) Object.keys(h.days).forEach(function (d) { out.push(DAYS[d] + ' ' + (h.days[d] ? h.days[d].replace('-', '~') : '휴무')); });
     if (h.br) out.push('브레이크타임 ' + h.br.replace('-', '~'));
+    if (h.brDays) Object.keys(h.brDays).forEach(function (d) { if (h.brDays[d]) out.push(DAYS[d] + ' 브레이크 ' + h.brDays[d].replace('-', '~')); });
     if (h.off && h.off.length) out.push(h.off.map(function (d) { return DAYS[d]; }).join('·') + '요일 휴무');
     if (h.note) out.push(h.note);
-    return out.join(' · ');
+    return out.length ? out.join(' · ') : '등록된 영업시간이 없습니다';
   }
 
   /* ---------- 카카오맵 검색 (결과는 저장하지 않고 열 때마다 새로 받음) ---------- */
@@ -244,7 +247,7 @@
     it.value = my.value != null ? my.value : !!(cur && cur.v);
     it.ms = cur && cur.ms || 0; it.bib = !!(cur && cur.bib); it.rb = cur && cur.rb || 0; it.bk = !!(cur && cur.bk);
     it.pf = Object.assign({}, cur && cur.pf, my.pf); it.reviews = my.rv || []; it.cf = my.cf || {};
-    it.a50 = cur && cur.a50 || 0;
+    it.a50 = cur && cur.a50 || 0; it.nb = cur && cur.nb || 0;
     it.tags = (cur ? cur.t || [] : []).concat(my.tags || []);
     it.hours = my.h || (cur && cur.h) || null;
     it.lat = lv ? parseFloat(lv.y) : null; it.lon = lv ? parseFloat(lv.x) : null;
@@ -453,6 +456,7 @@
     if (it.best) kv('인기 메뉴', it.best + (it.bestNote ? ' (' + it.bestNote + ')' : ''));
     if (it.menu) kv(it.cur ? '대표 메뉴' : '분류', it.menu);
     kv('가격', it.pn || (it.price != null ? '1인 ' + won(it.price) + '~' : it.cap ? '1인 ' + won(it.cap) + ' 이하' : '등록된 가격이 없습니다'));
+    if (it.nb) kv('네이버 블로그', '후기 약 ' + it.nb.toLocaleString('ko-KR') + '건 (' + (window.DATA_ASOF || '') + ' 검색 기준, 광고성 글 포함)');
     kv('주소', it.addr);
     kv('전화', it.phone);
     if (it.dist != null) kv('거리', (state.org && state.org.map ? '지도에서 고른 자리에서 ' : '내 위치에서 ') + distText(it.dist));
@@ -460,6 +464,7 @@
     if (it.url) links.push(el('a', { class: 'btn pri', href: it.url, target: '_blank', rel: 'noopener', text: '카카오맵에서 보기' }));
     else links.push(el('a', { class: 'btn pri', href: 'https://map.kakao.com/?q=' + q, target: '_blank', rel: 'noopener', text: '카카오맵에서 찾기' }));
     links.push(el('a', { class: 'btn', href: 'https://map.naver.com/p/search/' + q, target: '_blank', rel: 'noopener', text: '네이버 지도' }));
+    links.push(el('a', { class: 'btn', href: 'https://search.naver.com/search.naver?where=blog&query=' + encodeURIComponent((it.dg || it.sg || '') + ' ' + it.name), target: '_blank', rel: 'noopener', text: '블로그 후기' }));
     if (it.lat != null) links.push(el('a', { class: 'btn', href: 'https://map.kakao.com/link/to/' + encodeURIComponent(it.name) + ',' + it.lat + ',' + it.lon, target: '_blank', rel: 'noopener', text: '길찾기' }));
     sec('식당 정보', [dl, el('div', { class: 'row' }, links),
       el('p', { class: 'note', text: '영업 여부는 등록된 영업시간과 지금 시각을 비교한 것입니다. 임시 휴무나 재료 소진은 반영되지 않으니, 헛걸음이 걱정되면 카카오맵이나 전화로 확인하세요.' }),

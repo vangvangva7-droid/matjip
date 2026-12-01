@@ -383,7 +383,7 @@
   }
   function render() {
     build(); shown = filtered();
-    var cap = capNow(), place = state.mode === 'near' ? '내 주변 ' + (state.radius < 1000 ? state.radius + 'm' : state.radius / 1000 + 'km') : (state.dg || state.sg || state.sd);
+    var cap = capNow(), place = state.mode === 'near' ? (state.org && state.org.map ? '지도에서 고른 자리 ' : '내 주변 ') + (state.radius < 1000 ? state.radius + 'm' : state.radius / 1000 + 'km') : (state.dg || state.sg || state.sd);
     $('sumTitle').textContent = place + ' · ' + (state.cuisine === '전체' ? '모든 요리' : state.cuisine) + (cap > 0 ? ' · 1인 ' + won(cap) + ' 이하' : '') + (state.openOnly ? ' · 영업 중' : '');
     $('sumCount').textContent = '조건에 맞는 ' + shown.length + '곳' + (items.length !== shown.length ? ' / 불러온 ' + items.length + '곳' : '');
     $('liveNote').textContent = state.liveBusy ? '카카오맵에서 식당을 불러오는 중입니다…' : state.liveMsg;

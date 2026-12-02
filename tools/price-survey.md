@@ -8,7 +8,7 @@
 - 카카오맵 장소 페이지(`https://place.map.kakao.com/<장소번호>`)를 **브라우저로 열어서** 화면에 보이는 등록 메뉴만 읽는다.
   카카오 내부 API 를 직접 부르거나, 차단·로봇 확인(CAPTCHA) 을 우회하지 않는다. 차단되면 거기서 멈추고 사용자에게 알린다.
 - 한 번에 페이지 3개까지만 동시에 열고, 한 곳 읽은 뒤 1.3초 쉰다.
-- 범위는 아래 지역만이다. 사용자가 따로 말하지 않으면 지역을 넓히지 않는다.
+- 범위는 아래 지역(과천시, 안양 평촌·평촌역·범계·범계역 검색 결과와 평촌역 반경 600m 전체)만이다. 사용자가 따로 말하지 않으면 지역을 넓히지 않는다.
 - 앱에 저장하는 것은 장소번호, 1인 금액, 메뉴 이름·가격 2개까지다.
 - `prices.js`, `sw.js`(캐시 이름), 필요하면 이 문서만 고친다. 다른 파일은 건드리지 않는다.
 - 사용자 컴퓨터의 브라우저(Claude 데스크톱 앱의 내장 브라우저)가 연결되지 않으면 조사하지 말고, 연결이 안 됐다고만 알린다.
@@ -16,7 +16,7 @@
 ## 1. 식당 목록 모으기
 
 내장 브라우저로 `https://vangvangva7-droid.github.io/matjip/` 를 열고(카카오 SDK 가 이미 올라와 있다) 아래를 실행한다.
-앱이 쓰는 검색어와 같은 검색어로 장소번호를 모은 뒤, 번호 목록을 주소 뒤에 붙여 카카오맵 장소 페이지로 넘어간다.
+앱이 쓰는 검색어와 같은 검색어로 장소번호를 모으고, 평촌역 주변은 구역을 나눠 빠짐없이 모은 뒤, 번호 목록을 주소 뒤에 붙여 카카오맵 장소 페이지로 넘어간다.
 
 ```js
 const run=(q,o,max)=>new Promise(res=>{const ps=new kakao.maps.services.Places();let out=[];ps.keywordSearch(q,(d,s,pg)=>{if(s===kakao.maps.services.Status.OK){out=out.concat(d);if(pg.hasNextPage&&pg.current<max){pg.nextPage();return;}}res(out);},o);});
@@ -25,9 +25,19 @@ const REG=[['경기 과천시','과천시'],['경기 안양시 평촌','안양�
 const ids={};
 for(const [place,must] of REG) for(const kw of KW){ const r=await run(place+' '+kw,{category_group_code:'FD6'},3);
   r.forEach(p=>{ const a=(p.address_name||'')+' '+(p.road_address_name||''); if(a.indexOf(must)<0) return; if(/카페|간식|디저트|제과|베이커리/.test(p.category_name.split('>')[1]||'')) return; ids[p.id]=1; }); }
+// 평촌역 반경 600m 는 구역을 나눠 빠짐없이 모은다(카카오는 한 번에 45곳까지만 주므로, 45곳이 꽉 차면 넷으로 쪼갠다). 앱의 kArea 와 같은 방식.
+const S=kakao.maps.services, ps=new S.Places();
+const st=(await run('경기 안양시 평촌역',{category_group_code:'SW8'},1)).filter(p=>/^평촌역/.test(p.place_name))[0], C={lat:+st.y,lon:+st.x}, R=600;
+const rectAll=(sw,ne)=>new Promise(res=>{ let out=[]; ps.categorySearch('FD6',(d,s,pg)=>{ if(s===S.Status.OK){ out=out.concat(d); if(pg.hasNextPage&&pg.current<3){ pg.nextPage(); return; } } res(out); },{bounds:new kakao.maps.LatLngBounds(new kakao.maps.LatLng(sw[0],sw[1]),new kakao.maps.LatLng(ne[0],ne[1]))}); });
+const all={};
+async function area(sw,ne,depth){ const r=await rectAll(sw,ne); r.forEach(p=>all[p.id]=p); if(r.length>=45&&depth<6){ const ml=(sw[0]+ne[0])/2, mg=(sw[1]+ne[1])/2; await Promise.all([area(sw,[ml,mg],depth+1),area([sw[0],mg],[ml,ne[1]],depth+1),area([ml,sw[1]],[ne[0],mg],depth+1),area([ml,mg],ne,depth+1)]); } }
+const dLat=R/111320, dLon=R/(111320*Math.cos(C.lat*Math.PI/180));
+await area([C.lat-dLat,C.lon-dLon],[C.lat+dLat,C.lon+dLon],0);
+const far=p=>{const a=(+p.y-C.lat)*111320,b=(+p.x-C.lon)*111320*Math.cos(C.lat*Math.PI/180);return Math.sqrt(a*a+b*b)>R;};
+Object.values(all).forEach(p=>{ if(far(p)) return; if(/카페|간식|디저트|제과|베이커리/.test(p.category_name.split('>')[1]||'')) return; ids[p.id]=1; });
 const list=Object.keys(ids);
 window.__go=()=>{ location.href='https://place.map.kakao.com/'+list[0]+'#q='+list.join(','); };
-list.length   // 2026-12 에는 850곳 안팎
+list.length   // 2026-12 에는 1,000곳 안팎(검색어로 820곳 + 평촌역 주변 전수로 더해진 180곳)
 ```
 
 이어서 `setTimeout(()=>window.__go(),50)` 을 실행해 넘어간다.
@@ -49,7 +59,7 @@ worker(ids); worker(ids.slice().reverse()); worker(ids.slice(h).concat(ids.slice
 ```
 
 진행 확인: `JSON.stringify({done:Object.keys(window.__res).length, workersDone:window.__doneW, stop:window.__stop, blocked:window.__blocked})`.
-`workersDone` 이 3 이면 끝이다(2026-12 에는 25~45분). `stop` 이 true 면 차단된 것이니 멈추고 알린다.
+`workersDone` 이 3 이면 끝이다(2026-12 에는 30~50분). `stop` 이 true 면 차단된 것이니 멈추고 알린다.
 처음 3~4곳은 `await window.__load(id)` 로 따로 불러 메뉴가 제대로 읽히는지 먼저 본다(카카오맵 화면 구조가 바뀌면 선택자를 고쳐야 한다).
 
 ## 3. 1인 금액 정하기

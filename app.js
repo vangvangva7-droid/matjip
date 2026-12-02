@@ -190,6 +190,41 @@
     p.then(function (list) { list.forEach(function (x) { if (x && x.id) kPool[x.id] = x; }); }, function () { delete kCache[ck]; });
     return p;
   }
+  /* 구역 전수 검색: 카카오는 한 번에 45곳까지만 주므로, 45곳이 꽉 차면 구역을 넷으로 쪼개 다시 찾는다.
+     역을 골랐을 때(반경 600m)와 내 주변 1km 이내에서 쓴다. 그때그때 불러오며 저장하지 않는다. */
+  var aCache = {}, AREA_R = 600;
+  function kArea(code, c, radius) {
+    var ck = [code, c.lat.toFixed(4), c.lon.toFixed(4), radius].join('|');
+    if (aCache[ck]) return aCache[ck];
+    var p = loadKakao().then(function (kakao) {
+      var S = kakao.maps.services, ps = new S.Places(), all = {}, calls = 0;
+      function rect(sw, ne) {
+        return new Promise(function (res) {
+          var out = [], tm = setTimeout(function () { res(out); }, 8000);
+          ps.categorySearch(code, function (d, st, pg) {
+            calls++;
+            if (st === S.Status.OK) { out = out.concat(d || []); if (pg && pg.hasNextPage && pg.current < 3) { pg.nextPage(); return; } }
+            clearTimeout(tm); res(out);
+          }, { bounds: new kakao.maps.LatLngBounds(new kakao.maps.LatLng(sw[0], sw[1]), new kakao.maps.LatLng(ne[0], ne[1])) });
+        });
+      }
+      function area(sw, ne, depth) {
+        return rect(sw, ne).then(function (r) {
+          r.forEach(function (x) { if (x && x.id) all[x.id] = x; });
+          if (r.length < 45 || depth >= 6 || calls > 160) return null;
+          var ml = (sw[0] + ne[0]) / 2, mg = (sw[1] + ne[1]) / 2;
+          return Promise.all([area(sw, [ml, mg], depth + 1), area([sw[0], mg], [ml, ne[1]], depth + 1), area([ml, sw[1]], [ne[0], mg], depth + 1), area([ml, mg], ne, depth + 1)]);
+        });
+      }
+      var dLat = radius / 111320, dLon = radius / (111320 * Math.cos(c.lat * Math.PI / 180));
+      return area([c.lat - dLat, c.lon - dLon], [c.lat + dLat, c.lon + dLon], 0).then(function () {
+        return Object.keys(all).map(function (id) { return all[id]; }).filter(function (x) { return distM(c.lat, c.lon, parseFloat(x.y), parseFloat(x.x)) <= radius; });
+      });
+    });
+    aCache[ck] = p;
+    p.then(function (list) { list.forEach(function (x) { kPool[x.id] = x; }); }, function () { delete aCache[ck]; });
+    return p;
+  }
   function kRegion(lat, lon) {
     return loadKakao().then(function (kakao) {
       return new Promise(function (res) {
@@ -225,7 +260,7 @@
     sd: REGIONS[ui.sd] ? ui.sd : '경기', sg: ui.sg != null ? ui.sg : '안양시', dg: ui.dg != null ? ui.dg : '평촌',
     cuisine: CUISINES.indexOf(ui.cuisine) >= 0 ? ui.cuisine : '전체',
     cap: ui.cap || 0, unkOpen: false, openOnly: false, parkOnly: false, radius: ui.radius || 1000, sort: ui.sort === 'dist' ? 'dist' : 'score',
-    me: null, org: null, myReg: null, locMsg: '', locWarn: false, live: [], liveBusy: false, liveMsg: '', found: [], foundQ: '', foundMsg: '', foundBusy: false, sug: null, sugBusy: false, tab: 'list', sel: null
+    me: null, org: null, myReg: null, locMsg: '', locWarn: false, live: [], liveBusy: false, liveMsg: '', found: [], foundQ: '', foundMsg: '', foundBusy: false, listKey: '', listMax: 120, sug: null, sugBusy: false, tab: 'list', sel: null
   };
   if (state.sg && (REGIONS[state.sd] || []).indexOf(state.sg) < 0) state.sg = '';
   function saveUi() { lsSet('matjip.ui', { mode: state.mode, sd: state.sd, sg: state.sg, dg: state.dg, cuisine: state.cuisine, cap: state.cap === -1 ? capNow() : state.cap, radius: state.radius, sort: state.sort }); }
@@ -419,7 +454,7 @@
   var liveSeq = 0, liveTimer = null;
   function refreshLive() { clearTimeout(liveTimer); liveTimer = setTimeout(doLive, 350); render(); }
   function doLive() {
-    var seq = ++liveSeq, jobs = [], ranked = [], qs = QUERIES[state.cuisine] || QUERIES['전체'];
+    var seq = ++liveSeq, jobs = [], ranked = [], qs = QUERIES[state.cuisine] || QUERIES['전체'], code = state.cuisine === '카페·디저트' ? 'CE7' : 'FD6', areaJob = -1;
     state.live = []; kPos = {}; state.liveMsg = '';
     if (state.mode === 'region') {
       if (!state.sg && !state.dg) { state.liveBusy = false; state.liveMsg = '시·군·구를 고르거나 동네 이름을 넣으면 카카오맵에서 그 지역 식당을 함께 불러옵니다.'; render(); return; }
@@ -427,10 +462,19 @@
       qs.forEach(function (q) { ranked.push(jobs.length); jobs.push(kRun('kw', place + ' ' + q.kw, { g: q.g }, 3)); });
       /* 카카오 검색은 한 번에 45곳까지만 준다. 「전체」는 요리 종류별 검색 결과도 합쳐 빠지는 식당을 줄인다 */
       if (state.cuisine === '전체') WIDE.forEach(function (c) { var q = QUERIES[c][0]; ranked.push(jobs.length); jobs.push(kRun('kw', place + ' ' + q.kw, { g: q.g }, 3)); });
+      /* 역을 골랐으면 그 역 반경 600m 안의 음식점을 구역을 나눠 빠짐없이 불러온다 */
+      if (/역$/.test(state.dg)) {
+        var stName = state.dg; areaJob = jobs.length;
+        jobs.push(kRun('kw', place, { g: 'SW8' }, 1).then(function (l) {
+          var st = l.filter(function (p) { return String(p.place_name || '').split(' ')[0] === stName; })[0];
+          return st ? kArea(code, { lat: parseFloat(st.y), lon: parseFloat(st.x) }, AREA_R) : [];
+        }));
+      }
     } else {
       if (!state.org) { state.liveBusy = false; render(); return; }
       var o = { loc: state.org, radius: state.radius };
-      if (state.cuisine === '전체') jobs.push(kRun('cat', 'FD6', o, 3));
+      if (state.radius <= 1000) jobs.push(kArea(code, state.org, state.radius));   /* 1km 이내는 빠짐없이 */
+      else if (state.cuisine === '전체') jobs.push(kRun('cat', 'FD6', o, 3));
       qs.forEach(function (q) { jobs.push(kRun('kw', q.kw, { g: q.g, loc: state.org, radius: state.radius }, 3)); });
       qs.forEach(function (q) { ranked.push(jobs.length); jobs.push(kRun('kw', q.kw, { g: q.g, loc: state.org, radius: state.radius, acc: true }, 1)); });
     }
@@ -454,6 +498,7 @@
         });
       });
       state.live = out; kPos = pos; state.liveBusy = false;
+      if (areaJob >= 0 && rs[areaJob].ok && rs[areaJob].v.length) state.liveMsg = state.dg + ' 반경 ' + AREA_R + 'm 안의 음식점은 카카오맵에 등록된 곳을 모두 불러왔습니다(' + rs[areaJob].v.length + '곳). 많으면 요리 종류나 「식당 이름으로 찾기」로 좁혀 보세요.';
       if (!okN) state.liveMsg = '카카오맵에 연결하지 못해 기본 자료만 보여 줍니다. 인터넷 연결을 확인한 뒤 조건을 다시 골라 보세요.';
       render();
       resolveCurated(seq);
@@ -559,12 +604,16 @@
       $('foundNote').hidden = !$('foundNote').textContent;
       fits.forEach(function (it) { it.st = openStatus(it.hours, kstNow()); it.rank = 0; fl.appendChild(card(it, false, 0)); });
     }
+    var lk = [state.mode, state.sd, state.sg, state.dg, state.cuisine, cap, state.openOnly, state.parkOnly, state.sort, state.radius].join('|');
+    if (lk !== state.listKey) { state.listKey = lk; state.listMax = 120; }
     var rank = 0;
-    shown.slice(0, 120).forEach(function (it) {
+    shown.slice(0, state.listMax).forEach(function (it) {
       var ranked = byDist() ? it.dist != null : it.sc.total > 0; if (ranked) rank++;
       it.rank = ranked ? rank : 0;
       ul.appendChild(card(it, ranked, rank));
     });
+    $('btnMore').hidden = shown.length <= state.listMax;
+    $('btnMore').textContent = '더 보기 (' + (shown.length - state.listMax) + '곳 남음)';
     /* 가격 미확인: 금액 상한을 걸면 가격을 모르는 곳은 순위에서 빼고 여기에 따로 모은다 */
     var ub = $('unkBox'), ul2 = $('unkList'); ul2.textContent = '';
     ub.hidden = !unknown.length;
@@ -1005,6 +1054,7 @@
     $('selCap').addEventListener('change', function () { state.cap = Number($('selCap').value); $('capWrap').hidden = state.cap !== -1; saveUi(); render(); });
     $('inCap').addEventListener('input', function () { saveUi(); render(); });
     $('btnUnk').onclick = function () { state.unkOpen = !state.unkOpen; render(); };
+    $('btnMore').onclick = function () { state.listMax += 120; render(); };
     $('btnName').onclick = findByName;
     $('inName').addEventListener('keydown', function (e) { if (e.key === 'Enter') { e.preventDefault(); findByName(); } });
     $('btnNameClear').onclick = function () { findSeq++; $('inName').value = ''; state.found = []; state.foundQ = ''; state.foundMsg = ''; state.foundBusy = false; render(); };

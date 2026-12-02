@@ -156,7 +156,7 @@
   }
 
   /* ---------- 카카오맵 검색 (결과는 저장하지 않고 열 때마다 새로 받음) ---------- */
-  var KAKAO_KEY = '2cc88daba4a267eff56ea8df96bf51eb', kakaoReady = null, kCache = {};
+  var KAKAO_KEY = '2cc88daba4a267eff56ea8df96bf51eb', kakaoReady = null, kCache = {}, kPool = {};   /* kPool: 이번에 받아 본 식당(이름으로 찾기에서 비슷한 이름을 고를 때 씀, 저장하지 않음) */
   function loadKakao() {
     if (kakaoReady) return kakaoReady;
     kakaoReady = new Promise(function (res, rej) {
@@ -187,7 +187,7 @@
       });
     });
     kCache[ck] = p;
-    p.catch(function () { delete kCache[ck]; });
+    p.then(function (list) { list.forEach(function (x) { if (x && x.id) kPool[x.id] = x; }); }, function () { delete kCache[ck]; });
     return p;
   }
   function kRegion(lat, lon) {
@@ -211,6 +211,7 @@
     '아시안': [{ kw: '아시아음식', g: 'FD6' }, { kw: '쌀국수', g: 'FD6' }], '분식': [{ kw: '분식', g: 'FD6' }],
     '카페·디저트': [{ kw: '카페', g: 'CE7' }, { kw: '베이커리', g: 'FD6' }], '기타': [{ kw: '맛집', g: 'FD6' }]
   };
+  var WIDE = ['한식', '중식', '일식', '양식', '아시안', '분식'];
   function cuisineOf(cat) {
     var seg = String(cat || '').split('>').map(function (s) { return s.trim(); }), s = seg[1] || seg[0] || '';
     if (/카페|간식|디저트|제과|베이커리/.test(s) || seg[0] === '카페') return '카페·디저트';
@@ -224,7 +225,7 @@
     sd: REGIONS[ui.sd] ? ui.sd : '경기', sg: ui.sg != null ? ui.sg : '안양시', dg: ui.dg != null ? ui.dg : '평촌',
     cuisine: CUISINES.indexOf(ui.cuisine) >= 0 ? ui.cuisine : '전체',
     cap: ui.cap || 0, unkOpen: false, openOnly: false, parkOnly: false, radius: ui.radius || 1000, sort: ui.sort === 'dist' ? 'dist' : 'score',
-    me: null, org: null, myReg: null, locMsg: '', locWarn: false, live: [], liveBusy: false, liveMsg: '', sug: null, sugBusy: false, tab: 'list', sel: null
+    me: null, org: null, myReg: null, locMsg: '', locWarn: false, live: [], liveBusy: false, liveMsg: '', found: [], foundQ: '', foundMsg: '', foundBusy: false, sug: null, sugBusy: false, tab: 'list', sel: null
   };
   if (state.sg && (REGIONS[state.sd] || []).indexOf(state.sg) < 0) state.sg = '';
   function saveUi() { lsSet('matjip.ui', { mode: state.mode, sd: state.sd, sg: state.sg, dg: state.dg, cuisine: state.cuisine, cap: state.cap === -1 ? capNow() : state.cap, radius: state.radius, sort: state.sort }); }
@@ -248,6 +249,66 @@
     if (ad) { var hit = c.filter(function (p) { return norm(addrOf(p)).indexOf(ad) >= 0; })[0]; if (hit) return hit; }
     if (cur.dg) { var d = c.filter(function (p) { return (addrOf(p) + p.place_name).indexOf(cur.dg.replace(/역$|학원가$/, '')) >= 0; })[0]; if (d) return d; }
     return ad && c.length > 1 ? null : c[0];
+  }
+  /* ── 식당 이름으로 찾기 ──
+     카카오 검색은 글자가 정확히 맞아야 나온다(「가네키 이꼬」로는 「가네끼이코」가 안 나옴). 그래서 정확한 검색에 없으면
+     이 지역에서 받아 본 식당 이름 가운데 된소리·거센소리·띄어쓰기만 다른 것을 골라 준다. */
+  function fuzzyKey(s) {
+    var CH = [0, 0, 2, 3, 3, 5, 6, 7, 7, 9, 9, 11, 12, 12, 12, 0, 3, 7, 18], JU = { 1: 5, 3: 7, 10: 15, 11: 15 }, out = '';
+    String(s || '').toLowerCase().split('').forEach(function (ch) {
+      var c = ch.charCodeAt(0);
+      if (c >= 0xAC00 && c <= 0xD7A3) {
+        var n = c - 0xAC00, cho = Math.floor(n / 588), jung = Math.floor((n % 588) / 28), jong = n % 28;
+        out += String.fromCharCode(0xAC00 + (CH[cho] * 21 + (JU[jung] != null ? JU[jung] : jung)) * 28 + jong);
+      } else if (/[a-z0-9]/.test(ch)) out += ch;
+    });
+    return out;
+  }
+  function lev1(a, b) {   /* 한 글자 차이(바뀜·빠짐·더해짐) 이내인지 */
+    if (Math.abs(a.length - b.length) > 1) return false;
+    var i = 0, j = 0, d = 0;
+    while (i < a.length && j < b.length) {
+      if (a[i] === b[j]) { i++; j++; continue; }
+      if (++d > 1) return false;
+      if (a.length > b.length) i++; else if (a.length < b.length) j++; else { i++; j++; }
+    }
+    return d + (a.length - i) + (b.length - j) <= 1;
+  }
+  function nameLike(q, name) {
+    var a = fuzzyKey(q), b = fuzzyKey(name);
+    if (a.length < 2 || !b) return false;
+    return b.indexOf(a) >= 0 || (b.length >= 3 && a.indexOf(b) >= 0) || (Math.min(a.length, b.length) >= 4 && lev1(a, b));
+  }
+  var findSeq = 0;
+  function isFood(p) { return p && p.id && (p.category_group_code === 'FD6' || p.category_group_code === 'CE7' || /^(음식점|카페)/.test(String(p.category_name || ''))); }
+  function findByName() {
+    var q = $('inName').value.trim(), seq = ++findSeq;
+    state.found = []; state.foundQ = q; state.foundMsg = ''; state.foundBusy = false;
+    if (q.length < 2) { state.foundQ = ''; if (q) { state.foundQ = q; state.foundMsg = '두 글자 이상 넣어 주세요.'; } render(); return; }
+    var useReg = state.mode === 'region' && !!state.sg, sd = state.sd, sg = state.sg, place = useReg ? [sd, sg === '세종시' ? '' : sg].filter(Boolean).join(' ') : '';
+    function inReg(p) { return !useReg || (sidoOf(p.address_name || p.road_address_name) === sd && (sg === '세종시' || addrOf(p).indexOf(sg) >= 0)); }
+    function safe(p) { return p.then(function (v) { return v; }, function () { return null; }); }
+    function done(list, msg) { if (seq !== findSeq) return; state.found = list.slice(0, 8); state.foundBusy = false; state.foundMsg = msg || ''; render(); }
+    function similar() { return Object.keys(kPool).map(function (id) { return kPool[id]; }).filter(function (p) { return isFood(p) && inReg(p) && nameLike(q, p.place_name); }); }
+    state.foundBusy = true; render();
+    var jobs = [safe(kRun('kw', q, state.mode === 'near' && state.org ? { loc: state.org, radius: 20000, acc: true } : {}, 1))];
+    if (useReg) jobs.unshift(safe(kRun('kw', place + ' ' + q, {}, 1)));
+    Promise.all(jobs).then(function (rs) {
+      if (seq !== findSeq) return;
+      if (rs.every(function (r) { return r === null; })) { done([], '카카오맵에 연결하지 못했습니다. 인터넷 연결을 확인한 뒤 다시 찾아 보세요.'); return; }
+      var seen = {}, hit = [];
+      rs.forEach(function (r, i) { (r || []).filter(isFood).forEach(function (p) { if (seen[p.id]) return; if (useReg && i === 0 && !inReg(p)) return; seen[p.id] = 1; hit.push(p); }); });
+      similar().forEach(function (p) { if (!seen[p.id]) { seen[p.id] = 1; hit.push(p); } });
+      if (hit.length || !useReg) { done(hit, hit.length ? '' : '카카오맵에서 「' + q + '」을(를) 찾지 못했습니다. 카카오맵에 등록된 이름대로 넣어 보세요.'); return; }
+      /* 이 지역 식당을 더 받아 와서 비슷한 이름을 한 번 더 찾는다 */
+      var more = [];
+      Object.keys(QUERIES).forEach(function (c) { if (c !== '카페·디저트' && c !== '기타') QUERIES[c].forEach(function (x) { more.push(kRun('kw', place + ' ' + x.kw, { g: x.g }, 3)); }); });
+      ((state.sug && state.sug.st || []).concat(state.sug && state.sug.dg || [])).slice(0, 16).forEach(function (n) { more.push(kRun('kw', place + ' ' + n + ' 맛집', { g: 'FD6' }, 3)); });
+      Promise.all(more.map(safe)).then(function () {
+        var sim = similar();
+        done(sim, sim.length ? '' : sg + '에서 「' + q + '」과(와) 비슷한 이름을 찾지 못했습니다. 카카오맵에 등록된 이름대로 넣거나, 시·군·구를 바꿔서 찾아 보세요.');
+      });
+    });
   }
   function inScope(cur) {
     if (state.mode === 'near') {
@@ -306,6 +367,15 @@
     });
     Object.keys(curLive).forEach(function (id) { used[curLive[id].id] = 1; });
     state.live.forEach(function (lv) { if (!used[lv.id]) { used[lv.id] = 1; out.push(make('k' + lv.id, null, lv)); } });
+    /* 이름으로 찾은 식당: 지금 조건의 목록에 없는 곳은 따로(extra) 넣어 「이름으로 찾은 식당」에서만 보여 준다 */
+    state.found.forEach(function (lv) {
+      var ex = out.filter(function (i) { return i.live && i.live.id === lv.id; })[0];
+      if (ex) { ex.found = true; return; }
+      var cur = PLACES.filter(function (c) { return !!findMatch(c, [lv]); })[0] || null, key = cur ? cur.id : 'k' + lv.id, it = make(key, cur, lv), at = -1;
+      out.forEach(function (i, n) { if (i.key === key) at = n; });
+      it.found = true;
+      if (at >= 0) out[at] = it; else { it.extra = true; out.push(it); }
+    });
     items = out;
   }
   function byDist() { return state.sort === 'dist' && !!state.org; }
@@ -315,6 +385,7 @@
     var cap = capNow(), t = kstNow();
     hiCut = 0;
     return items.filter(function (it) {
+      if (it.extra) return false;
       if (state.mode === 'near' && (it.dist == null || it.dist > state.radius)) return false;
       if (state.cuisine !== '전체' && it.c !== state.cuisine) return false;
       it.priceUnknown = false;
@@ -354,6 +425,8 @@
       if (!state.sg && !state.dg) { state.liveBusy = false; state.liveMsg = '시·군·구를 고르거나 동네 이름을 넣으면 카카오맵에서 그 지역 식당을 함께 불러옵니다.'; render(); return; }
       var place = [state.sd, state.sg === '세종시' ? '' : state.sg, state.dg].filter(Boolean).join(' ');
       qs.forEach(function (q) { ranked.push(jobs.length); jobs.push(kRun('kw', place + ' ' + q.kw, { g: q.g }, 3)); });
+      /* 카카오 검색은 한 번에 45곳까지만 준다. 「전체」는 요리 종류별 검색 결과도 합쳐 빠지는 식당을 줄인다 */
+      if (state.cuisine === '전체') WIDE.forEach(function (c) { var q = QUERIES[c][0]; ranked.push(jobs.length); jobs.push(kRun('kw', place + ' ' + q.kw, { g: q.g }, 3)); });
     } else {
       if (!state.org) { state.liveBusy = false; render(); return; }
       var o = { loc: state.org, radius: state.radius };
@@ -475,6 +548,16 @@
         it.best ? el('span', { class: 'meta', text: '인기 메뉴 · ' + it.best }) : it.menu ? el('span', { class: 'meta', text: (it.cur ? '대표 메뉴 · ' : '') + it.menu }) : null,
         tags.length ? el('span', { class: 'tags' }, tags) : null
       ])]);
+    }
+    /* 이름으로 찾은 식당: 지역·요리·금액 조건과 상관없이 맨 위에 따로 보여 준다 */
+    var fb = $('foundBox'), fl = $('foundList'); fl.textContent = '';
+    var fits = state.found.map(function (lv) { return items.filter(function (i) { return i.live && i.live.id === lv.id; })[0]; }).filter(Boolean);
+    fb.hidden = !state.foundQ;
+    if (state.foundQ) {
+      $('foundTitle').textContent = state.foundBusy ? '「' + state.foundQ + '」 찾는 중…' : fits.length ? '이름으로 찾은 식당 ' + fits.length + '곳' : '찾은 식당이 없습니다';
+      $('foundNote').textContent = state.foundMsg || (fits.length ? '「' + state.foundQ + '」(으)로 찾은 결과입니다. 아래 순위 목록의 지역·요리·금액 조건과는 상관없이 보여 줍니다.' : '');
+      $('foundNote').hidden = !$('foundNote').textContent;
+      fits.forEach(function (it) { it.st = openStatus(it.hours, kstNow()); it.rank = 0; fl.appendChild(card(it, false, 0)); });
     }
     var rank = 0;
     shown.slice(0, 120).forEach(function (it) {
@@ -922,6 +1005,9 @@
     $('selCap').addEventListener('change', function () { state.cap = Number($('selCap').value); $('capWrap').hidden = state.cap !== -1; saveUi(); render(); });
     $('inCap').addEventListener('input', function () { saveUi(); render(); });
     $('btnUnk').onclick = function () { state.unkOpen = !state.unkOpen; render(); };
+    $('btnName').onclick = findByName;
+    $('inName').addEventListener('keydown', function (e) { if (e.key === 'Enter') { e.preventDefault(); findByName(); } });
+    $('btnNameClear').onclick = function () { findSeq++; $('inName').value = ''; state.found = []; state.foundQ = ''; state.foundMsg = ''; state.foundBusy = false; render(); };
     $('chkOpen').addEventListener('change', function () { state.openOnly = $('chkOpen').checked; render(); });
     $('chkPark').addEventListener('change', function () { state.parkOnly = $('chkPark').checked; render(); });
     $('selSort').value = state.sort;
@@ -968,6 +1054,6 @@
 
   /* 시험용: 계산 함수만 꺼내 쓸 수 있게 둠 */
   window.__matjip = { score: score, openStatus: openStatus, span: span, findMatch: findMatch, cuisineOf: cuisineOf, sidoOf: sidoOf, store: store, state: state, render: render,
-    openSheet: openSheet, list: function () { return shown; }, unknown: function () { return unknown; } };
+    openSheet: openSheet, list: function () { return shown; }, unknown: function () { return unknown; }, fuzzyKey: fuzzyKey, nameLike: nameLike };
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', init); else init();
 })();

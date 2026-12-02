@@ -238,7 +238,7 @@
   }
 
   /* ---------- 상태 ---------- */
-  var PLACES = window.PLACES || [], REGIONS = window.REGIONS || {}, PRICES = window.PRICES || {};
+  var PLACES = window.PLACES || [], REGIONS = window.REGIONS || {}, PRICES = window.PRICES || {}, CFIX = window.CUISINE_FIX || {};
   var CUISINES = ['전체', '한식', '중식', '일식', '양식', '아시안', '분식', '카페·디저트', '기타'];
   var QUERIES = {
     '전체': [{ kw: '맛집', g: 'FD6' }], '한식': [{ kw: '한식', g: 'FD6' }], '중식': [{ kw: '중식', g: 'FD6' }, { kw: '중국집', g: 'FD6' }],
@@ -364,7 +364,7 @@
   function make(key, cur, lv) {
     var my = store.my[key] || {}, meta = my.meta || {}, it = { key: key, cur: cur, live: lv, my: my };
     it.name = cur ? cur.n : lv ? lv.place_name : meta.n || '이름 없음';
-    it.c = my.c || (cur ? cur.c : lv ? cuisineOf(lv.category_name) : meta.c || '기타');
+    it.c = my.c || (cur ? cur.c : lv ? (CFIX[lv.id] || cuisineOf(lv.category_name)) : meta.c || '기타');
     it.sd = cur ? cur.sd : lv ? sidoOf(lv.address_name || lv.road_address_name) : meta.sd || '';
     it.sg = cur ? cur.sg : lv ? (it.sd === '세종' ? '세종시' : String(lv.address_name || lv.road_address_name || '').split(' ')[1] || '') : meta.sg || '';
     it.dg = cur ? cur.dg : lv ? String(lv.address_name || '').split(' ').slice(2, 4).filter(function (s) { return /[동읍면가리]$/.test(s); })[0] || '' : meta.dg || '';

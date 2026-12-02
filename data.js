@@ -298,6 +298,9 @@
     PX[a[0]] = { p: p, pn: pn + (a[3] ? ' (여럿이 나눠 먹는 메뉴는 인원수로 나눠 계산)' : ''), menu: names.slice(0, 2).join(' · '), at: window.PRICE_AT || PXAT, auto: true };
   });
 
+  /* 카카오맵에 분류가 비어 있어 「기타」로 잡히는 식당의 요리 종류(장소번호로 맞춤) */
+  window.CUISINE_FIX = { '308374446': '일식' };   // 가네끼이코(초밥)
+
   window.PLACES = L;
   window.PRICES = PX;
   window.DATA_ASOF = '2026-12-01';
